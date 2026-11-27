@@ -24,6 +24,7 @@ from paw_medals.storage.blobs import BlobStore, get_blob_store
 router = APIRouter(tags=["selfies"])
 
 MAX_SELFIE_BYTES = 2 * 1024 * 1024
+MAX_SELFIE_PX = 4096  # per side
 # content type -> (leading magic bytes, file extension, Pillow format)
 IMAGE_TYPES: dict[str, tuple[bytes, str, str]] = {
     "image/png": (b"\x89PNG\r\n\x1a\n", "png", "PNG"),
@@ -61,7 +62,7 @@ def _no_session() -> ProblemError:
 
 
 def _read_image(file: UploadFile) -> tuple[bytes, str, str]:
-    """Return (bytes, content type, extension) or raise 413 / 415."""
+    """Return (bytes, content type, extension) or raise 413 / 415 / 422."""
     spec = IMAGE_TYPES.get(file.content_type or "")
     data = file.file.read(MAX_SELFIE_BYTES + 1)
     if len(data) > MAX_SELFIE_BYTES:
@@ -73,12 +74,34 @@ def _read_image(file: UploadFile) -> tuple[bytes, str, str]:
     return data, file.content_type or "", spec[1]
 
 
+def _too_many_pixels() -> ProblemError:
+    return ProblemError(
+        422,
+        "image-too-large",
+        "Image too large",
+        f"Selfies can be at most {MAX_SELFIE_PX} by {MAX_SELFIE_PX} pixels.",
+    )
+
+
 def _decodes(data: bytes, expected_format: str) -> bool:
+    """True when the image decodes fully as the expected format.
+
+    The pixel size is checked from the header before any decoding work. PNG is checked with
+    verify() (CRCs and structure); a JPEG is decoded in full, since its verify() checks nothing.
+    """
     try:
         with Image.open(io.BytesIO(data)) as img:
             if img.format != expected_format:
                 return False
-            img.verify()
+            width, height = img.size
+            if width > MAX_SELFIE_PX or height > MAX_SELFIE_PX:
+                raise _too_many_pixels()
+            if expected_format == "JPEG":
+                img.load()
+            else:
+                img.verify()
+    except ProblemError:
+        raise
     except Exception:  # noqa: BLE001  any decode failure (corrupt, bomb, truncated) means reject
         return False
     return True

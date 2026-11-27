@@ -3,7 +3,7 @@
 import hashlib
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -87,7 +87,7 @@ def _copy_persona(
                 source="manual",
                 distance_m=metres,
                 credited_m=metres,
-                walked_on=(now - timedelta(days=days_ago)).date(),
+                walked_on=(now - timedelta(days=days_ago)).astimezone(UTC).date(),
                 flagged=False,
             )
         )

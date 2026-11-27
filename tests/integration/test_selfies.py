@@ -289,3 +289,37 @@ def test_canned_image_is_stored_once(
     for _ in range(12):
         assert _demo(client, headers, "start", {"run_id": run_id}).status_code == 201
     assert puts and len(puts) == len(set(puts))
+
+
+def _noisy_jpeg() -> bytes:
+    img = Image.effect_noise((256, 256), 64).convert("RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=90)
+    return buf.getvalue()
+
+
+def test_truncated_jpeg_rejected(client: TestClient, headers: Headers, run_id: str) -> None:
+    """The JPEG header parses, but the scan data stops halfway: a full decode catches it."""
+    data = _noisy_jpeg()
+    response = _upload(client, headers, run_id, data[: len(data) // 2], "image/jpeg")
+    assert response.status_code == 415
+    assert response.json()["type"] == "unsupported-media"
+
+
+@pytest.mark.parametrize("size", [(4097, 8), (8, 4097)])
+def test_image_over_4096_px_rejected(
+    client: TestClient, headers: Headers, run_id: str, size: tuple[int, int]
+) -> None:
+    buf = io.BytesIO()
+    Image.new("1", size).save(buf, format="PNG")
+    response = _upload(client, headers, run_id, buf.getvalue())
+    assert response.status_code == 422
+    assert response.json()["type"] == "image-too-large"
+
+
+def test_image_of_exactly_4096_px_accepted(
+    client: TestClient, headers: Headers, run_id: str
+) -> None:
+    buf = io.BytesIO()
+    Image.new("1", (4096, 4096)).save(buf, format="PNG")
+    assert _upload(client, headers, run_id, buf.getvalue()).status_code == 201

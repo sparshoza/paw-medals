@@ -1,9 +1,11 @@
 """Rendered rewards: reward card, framed finish-selfie print and podium print as PNGs."""
 
 import uuid
-from datetime import date
+from datetime import UTC, date
 
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Depends, Response
+from PIL import Image
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -37,6 +39,27 @@ def _not_found(what: str) -> ProblemError:
     return ProblemError(404, "not-found", "Not found", f"No such {what}.")
 
 
+def _unavailable() -> ProblemError:
+    return ProblemError(
+        404,
+        "reward-unavailable",
+        "Reward unavailable",
+        "The finish selfie for this reward could not be loaded.",
+    )
+
+
+def _framed_print(blobs: BlobStore, storage_key: str, caption: str) -> bytes:
+    """Render the framed print; a missing or undecodable selfie is a 404, never a 500."""
+    try:
+        selfie = blobs.get(storage_key)
+    except (KeyError, ClientError, BotoCoreError):
+        raise _unavailable() from None
+    try:
+        return render_framed_print(selfie, caption)
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise _unavailable() from None
+
+
 def _finished_enrollment(
     db: Session, sandbox: Sandbox, enrollment_id: uuid.UUID
 ) -> tuple[Dog, Challenge, date, Selfie | None]:
@@ -50,7 +73,7 @@ def _finished_enrollment(
     if dog is None or challenge is None:  # unreachable: both are foreign keys
         raise _not_found("enrollment")
     selfie = db.get(Selfie, enrollment.finish_selfie_id) if enrollment.finish_selfie_id else None
-    return dog, challenge, enrollment.finished_at.date(), selfie
+    return dog, challenge, enrollment.finished_at.astimezone(UTC).date(), selfie
 
 
 @router.get("/enrollments/{enrollment_id}/reward/card.png")
@@ -76,7 +99,7 @@ def reward_print(
     if selfie is None:
         raise _not_found("finish selfie")
     caption = caption_for(dog.name, challenge.title)
-    return _png(render_framed_print(blobs.get(selfie.storage_key), caption))
+    return _png(_framed_print(blobs, selfie.storage_key, caption))
 
 
 def _visible_run(db: Session, sandbox: Sandbox, run_id: uuid.UUID) -> Run:
@@ -148,4 +171,4 @@ def run_print(
         raise _not_found("finish selfie")
     race, dog = _race_and_dog(db, run)
     caption = caption_for(dog.name, race.title)
-    return _png(render_framed_print(blobs.get(selfie.storage_key), caption))
+    return _png(_framed_print(blobs, selfie.storage_key, caption))

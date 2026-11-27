@@ -1,5 +1,5 @@
 import uuid
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from paw_medals.models import Challenge, Enrollment, Sandbox, Selfie, Walk
+from paw_medals.sandbox.auth import get_now
 from tests.integration.conftest import NOW, auth_headers, dog_body
 
 pytestmark = pytest.mark.integration
@@ -142,7 +143,7 @@ def test_two_walks_same_day_respect_cap(client: TestClient, headers: dict[str, s
         {"distance_m": 0},
         {"distance_m": -5},
         {"distance_m": 100001},
-        {"walked_on": (NOW.date() + timedelta(days=1)).isoformat()},
+        {"walked_on": (NOW.date() + timedelta(days=2)).isoformat()},
         {"source": "gps"},
     ],
 )
@@ -245,3 +246,31 @@ def test_finish_rejects_selfie_of_other_enrollment(
         f"/api/v1/enrollments/{mine}/finish", json={"selfie_id": str(foreign.id)}, headers=headers
     )
     assert (response.status_code, response.json()["type"]) == (422, "bad-selfie")
+
+
+def test_walk_dated_tomorrow_accepted_at_noon_utc(
+    client: TestClient, headers: dict[str, str]
+) -> None:
+    """At 12:00 UTC it is already tomorrow from UTC+12 onward, up to 14 hours ahead."""
+    assert (NOW.hour, NOW.tzinfo) == (12, UTC)
+    dog_id = _dog(client, headers)
+    tomorrow = (NOW.date() + timedelta(days=1)).isoformat()
+    response = client.post(
+        "/api/v1/walks", json=_walk_body(dog_id, walked_on=tomorrow), headers=headers
+    )
+    assert response.status_code == 201, response.text
+
+
+def test_walk_from_the_day_before_an_early_enrollment_counts(
+    client: TestClient, challenge: Challenge, headers: dict[str, str], db: Session
+) -> None:
+    """Enrolled at 01:00 UTC, which is still the previous evening in the Americas."""
+    early = datetime(2026, 11, 27, 1, 0, tzinfo=UTC)
+    client.app.dependency_overrides[get_now] = lambda: early  # type: ignore[attr-defined]
+    dog_id = _dog(client, headers)
+    enrollment_id = _enroll(client, headers, dog_id)
+    _seed_walk(db, dog_id, 5000, date(2026, 11, 26))
+    _seed_walk(db, dog_id, 7000, date(2026, 11, 25))  # two days before: not counted
+
+    response = client.get(f"/api/v1/enrollments/{enrollment_id}", headers=headers)
+    assert response.json()["progress_m"] == 5000

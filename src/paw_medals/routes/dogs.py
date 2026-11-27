@@ -1,7 +1,7 @@
 """Dogs in the caller's sandbox."""
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -18,7 +18,7 @@ router = APIRouter(tags=["dogs"])
 
 
 def _today(now: datetime) -> date:
-    return now.date()
+    return now.astimezone(UTC).date()
 
 
 def _out(dog: Dog, today: date) -> DogOut:

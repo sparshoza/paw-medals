@@ -1,7 +1,7 @@
 """Challenges, capped walk logging, enrollments and finishing."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
@@ -31,11 +31,26 @@ def _not_found(what: str) -> ProblemError:
     return ProblemError(404, "not-found", "Not found", f"No such {what}.")
 
 
+# Dates are calendar days in UTC. Owners west of UTC can be a day behind (a walk on their
+# evening before enrolling counts), and owners east of UTC up to 14 hours ahead (UTC+14).
+EARLIEST_WALK_BEFORE_ENROLLMENT = timedelta(days=1)
+LATEST_WALK_AHEAD = timedelta(hours=14)
+
+
+def utc_date(moment: datetime) -> date:
+    return moment.astimezone(UTC).date()
+
+
+def _counts_from(enrollment: Enrollment) -> date:
+    """First walk date that counts toward an enrollment."""
+    return utc_date(enrollment.created_at) - EARLIEST_WALK_BEFORE_ENROLLMENT
+
+
 def _progress_m(db: Session, enrollment: Enrollment) -> int:
     total = db.scalar(
         select(func.coalesce(func.sum(Walk.credited_m), 0)).where(
             Walk.dog_id == enrollment.dog_id,
-            Walk.walked_on >= enrollment.created_at.date(),
+            Walk.walked_on >= _counts_from(enrollment),
         )
     )
     return int(total or 0)
@@ -71,8 +86,11 @@ def own_enrollment(db: Session, sandbox: Sandbox, enrollment_id: uuid.UUID) -> E
     return enrollment
 
 
-def _own_dog(db: Session, sandbox: Sandbox, dog_id: uuid.UUID) -> Dog:
-    dog = db.scalars(select(Dog).where(Dog.id == dog_id, Dog.sandbox_id == sandbox.id)).first()
+def _own_dog(db: Session, sandbox: Sandbox, dog_id: uuid.UUID, *, lock: bool = False) -> Dog:
+    query = select(Dog).where(Dog.id == dog_id, Dog.sandbox_id == sandbox.id)
+    if lock:
+        query = query.with_for_update()
+    dog = db.scalars(query).first()
     if dog is None:
         raise _not_found("dog")
     return dog
@@ -132,11 +150,12 @@ def log_walk(
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> WalkOut:
-    if body.walked_on > now.date():
+    if body.walked_on > utc_date(now + LATEST_WALK_AHEAD):
         raise ProblemError(
             422, "validation-error", "Invalid walk date", "walked_on cannot be in the future."
         )
-    dog = _own_dog(db, sandbox, body.dog_id)
+    # Locked so concurrent walks for one dog sum today's credit one at a time.
+    dog = _own_dog(db, sandbox, body.dog_id, lock=True)
     already = db.scalar(
         select(func.coalesce(func.sum(Walk.credited_m), 0)).where(
             Walk.dog_id == dog.id, Walk.walked_on == body.walked_on

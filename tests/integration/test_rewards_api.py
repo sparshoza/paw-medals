@@ -1,6 +1,7 @@
 import io
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -241,3 +242,34 @@ def test_run_print_404_without_finish_selfie(
     sid = _sandbox_id(db, headers, client)
     run = _run(db, race, sid, "Mine", 5000)
     assert client.get(f"/api/v1/runs/{run.id}/print.png", headers=headers).status_code == 404
+
+
+def _assert_unavailable(r: Any) -> None:
+    assert r.status_code == 404, r.text
+    assert r.headers["content-type"] == "application/problem+json"
+    assert r.json()["type"] == "reward-unavailable"
+
+
+def test_reward_print_blob_missing_or_corrupt_is_404(
+    client: TestClient, db: Session, headers: Headers, blobs: MemoryBlobStore
+) -> None:
+    e = _enrollment(client, db, headers)
+    _finish(db, blobs, e)
+    url = f"/api/v1/enrollments/{e.id}/reward/print.png"
+    blobs.put("selfies/x/e.png", b"\x89PNG\r\n\x1a\nnot really", "image/png")
+    _assert_unavailable(client.get(url, headers=headers))
+    blobs._items.clear()
+    _assert_unavailable(client.get(url, headers=headers))
+
+
+def test_run_print_blob_missing_or_corrupt_is_404(
+    client: TestClient, db: Session, headers: Headers, race: Race, blobs: MemoryBlobStore
+) -> None:
+    sid = _sandbox_id(db, headers, client)
+    run = _run(db, race, sid, "Mine", 5000)
+    _finish_selfie(db, blobs, run)
+    url = f"/api/v1/runs/{run.id}/print.png"
+    blobs.put("selfies/x/r.png", b"garbage", "image/png")
+    _assert_unavailable(client.get(url, headers=headers))
+    blobs._items.clear()
+    _assert_unavailable(client.get(url, headers=headers))
