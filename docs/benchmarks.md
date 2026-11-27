@@ -16,14 +16,21 @@ Track generation is not timed.
 - Workload: 1,000 tracks, about 2,021 points each (1 point per second, about 5,050 m),
   seeds 20000 to 20999, 2,021,329 points in total, 0 tracks flagged
 
-| Metric | Result (run 1) |
-| --- | --- |
-| Throughput | 1,382,005 points per second |
-| Per track p50 | 1.447 ms |
-| Per track p95 | 1.546 ms |
-| Wall time (1,000 tracks) | 1.463 s |
+Validation is what is benchmarked here, not the whole ingestion path: the timed call is
+`validate_track` on a complete track. Merging points into stored JSON (`merge_points`) and the
+HTTP and database work of `POST /runs/{id}/points` are not timed.
 
-Output of run 1:
+Three consecutive runs of the same command:
+
+| Metric | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| Throughput (points per second) | 1,382,005 | 1,371,794 | 1,365,309 |
+| Per track p50 | 1.447 ms | 1.447 ms | 1.461 ms |
+| Per track p95 | 1.546 ms | 1.596 ms | 1.596 ms |
+| Wall time (1,000 tracks) | 1.463 s | 1.473 s | 1.480 s |
+
+Each run printed the same header (`python 3.12.3 on Windows-11-10.0.26200-SP0`, 1,000 tracks,
+2,021,329 points, 0 tracks flagged). Output of run 1:
 
 ```
 python 3.12.3 on Windows-11-10.0.26200-SP0
@@ -35,6 +42,4 @@ points per second: 1,382,005
 per track p50: 1.447 ms, p95: 1.546 ms
 ```
 
-Three consecutive runs of the same command: 1,365,309 to 1,382,005 points per second,
-p50 1.447 to 1.461 ms, p95 1.546 to 1.596 ms (full outputs in the task report). Raw
-per-track timings for each run are written to `bench/results/` (gitignored).
+Raw per-track timings for each run are written to `bench/results/` (gitignored).

@@ -39,6 +39,3 @@ web/playwright-report/
 
 # Benchmark raw output
 bench/results/
-
-# Local tooling
-.superpowers/
