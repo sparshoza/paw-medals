@@ -131,12 +131,11 @@ export default function ReviewDesk() {
   // Stable mutable sets (held in state, not refs, so handlers may close over them during render).
   const [inflight] = useState(() => new Set<string>());
   const [timers] = useState(() => new Set<ReturnType<typeof setTimeout>>());
-  const [life] = useState({ closed: false });
+  const [life] = useState(() => new AbortController());
 
   useEffect(() => {
-    life.closed = false;
     return () => {
-      life.closed = true;
+      life.abort();
       timers.forEach(clearTimeout);
       timers.clear();
     };
@@ -207,7 +206,7 @@ export default function ReviewDesk() {
       // Refresh now, so leaving early still refreshes; the row stays until the new list has landed.
       await client.invalidateQueries({ queryKey: qk.fulfilment() });
       // The screen may have closed during the refetch; a timer made now would escape cleanup.
-      if (life.closed) return;
+      if (life.signal.aborted) return;
       const t = setTimeout(() => {
         timers.delete(t);
         setShipped((s) => s.filter((o) => o.id !== order.id));
