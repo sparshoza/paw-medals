@@ -34,6 +34,11 @@ web/test-results/
 web/playwright-report/
 *.tsbuildinfo
 
+# Expo app
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+
 # Deploy
 .vercel/
 

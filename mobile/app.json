@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Paw Medals",
+    "slug": "paw-medals",
+    "version": "1.0.0",
+    "scheme": "pawmedals",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "experiments": {
+      "typedRoutes": true
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Paw Medals uses your location only while a walk or run is on screen."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Paw Medals takes the start and finish photo of you and your dog.",
+          "recordAudioAndroid": false
+        }
+      ]
+    ]
+  }
+}
