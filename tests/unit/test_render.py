@@ -1,6 +1,7 @@
 import io
 from datetime import date
 
+import pytest
 from PIL import Image, ImageDraw
 
 from paw_medals.rewards.render import (
@@ -82,7 +83,8 @@ def test_distance_labels() -> None:
 def test_card_is_flat_palette() -> None:
     img = _open(render_reward_card("Biscuit", "Title", "5K", date(2026, 1, 1))).convert("RGB")
     colours = {c for _, c in img.getcolors(maxcolors=1_000_000) or []}
-    assert img.getpixel((2, 2)) == (0x1C, 0x1F, 0x3B)
+    # The card fills the image: no navy wrapper showing as dark arcs at the rounded corners.
+    assert img.getpixel((2, 2)) == (0xFF, 0xA6, 0x3D)
     assert (0xFF, 0xA6, 0x3D) in colours
 
 
@@ -108,3 +110,38 @@ def test_bundled_fonts_load_and_heading_is_bold() -> None:
         return sum(img.histogram()[128:])
 
     assert ink(heading) > ink(light)
+
+
+def _texts(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, int, str]]:
+    """Records every centred text drawn: (text, top y, fill colour)."""
+    from paw_medals.rewards import render
+
+    seen: list[tuple[str, int, str]] = []
+    real = render._text_centered
+
+    def spy(draw: ImageDraw.ImageDraw, cx: int, y: int, text: str, font: object, fill: str) -> None:
+        seen.append((text, y, fill))
+        real(draw, cx, y, text, font, fill)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(render, "_text_centered", spy)
+    return seen
+
+
+def test_reward_card_has_no_uppercase_kicker_and_says_finisher_under_the_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = _texts(monkeypatch)
+    render_reward_card("Biscuit", "100 Mile Challenge", "100 miles", date(2026, 11, 27))
+    words = [t for t, _, _ in seen]
+    assert not any(t.isupper() and len(t) > 1 for t in words)
+    y = {t: top for t, top, _ in seen}
+    assert "Finisher" in y
+    assert y["Finisher"] > y["Biscuit"]
+
+
+def test_podium_print_has_no_uppercase_label_and_a_white_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _texts(monkeypatch)
+    render_podium_print("Biscuit", "November 5K", "medium", 2, 2024)
+    assert not any(t.isupper() and len(t) > 1 for t, _, _ in seen)
+    # Yellow on cobalt is 4.0:1, allowed only for large text; the time is white.
+    assert ("33:44", "#FFFFFF") in {(t, fill) for t, _, fill in seen}
