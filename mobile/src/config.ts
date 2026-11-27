@@ -11,6 +11,7 @@ export type AppConfig = {
 };
 
 const DEFAULT_REPO_URL = "https://github.com/sparshoza/paw-medals";
+const BAD_SCHEME = "The server address must start with http:// or https://. Fix EXPO_PUBLIC_API_URL and rebuild.";
 const NO_SERVER = "This build has no server address. Set EXPO_PUBLIC_API_URL and rebuild.";
 
 export function resolveConfig(env: Record<string, string | undefined>, web: boolean): AppConfig {
@@ -19,7 +20,7 @@ export function resolveConfig(env: Record<string, string | undefined>, web: bool
   return {
     apiUrl,
     // A relative base only works on web; native needs an absolute server address.
-    apiUrlError: apiUrl === "" && !web ? NO_SERVER : null,
+    apiUrlError: web ? null : apiUrl === "" ? NO_SERVER : /^https?:\/\//i.test(apiUrl) ? null : BAD_SCHEME,
     demoMode: env.EXPO_PUBLIC_DEMO_MODE !== "0",
     repoUrl,
     benchmarksUrl: `${repoUrl}/blob/main/docs/benchmarks.md`,

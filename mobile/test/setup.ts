@@ -1,3 +1,9 @@
+import { assertNoUnmatchedCalls } from "./fakeApi";
+
+afterEach(() => {
+  assertNoUnmatchedCalls();
+});
+
 jest.mock("expo-font", () => ({
   ...jest.requireActual("expo-font"),
   useFonts: () => [true, null],

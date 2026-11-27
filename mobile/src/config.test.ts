@@ -15,6 +15,14 @@ describe("resolveConfig", () => {
     );
   });
 
+  test("a native URL without an http(s) scheme is rejected", () => {
+    const c = resolveConfig({ EXPO_PUBLIC_API_URL: "10.0.2.2:8000" }, false);
+    expect(c.apiUrlError).toBe(
+      "The server address must start with http:// or https://. Fix EXPO_PUBLIC_API_URL and rebuild.",
+    );
+    expect(resolveConfig({ EXPO_PUBLIC_API_URL: "https://api.example.test" }, false).apiUrlError).toBeNull();
+  });
+
   test("a trailing slash is removed", () => {
     const c = resolveConfig({ EXPO_PUBLIC_API_URL: "http://10.0.2.2:8000/" }, false);
     expect(c.apiUrl).toBe("http://10.0.2.2:8000");

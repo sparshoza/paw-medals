@@ -1,6 +1,6 @@
-import { fakeApi, problemResponse } from "../../test/fakeApi";
+import { assertNoUnmatchedCalls, fakeApi, problemResponse } from "../../test/fakeApi";
 import { createApi } from "./client";
-import { unwrap } from "./problem";
+import { asProblem, unwrap } from "./problem";
 
 function setup(token: string | null, routes: Parameters<typeof fakeApi>[0]) {
   const fake = fakeApi(routes);
@@ -64,5 +64,36 @@ describe("createApi", () => {
     });
     expect(fake.calls[0]).toMatchObject({ method: "POST", path: "/api/v1/runs/r1/points" });
     expect(fake.calls[0]?.body).toEqual({ points });
+  });
+});
+
+describe("fakeApi strictness", () => {
+  test("an unmatched call fails the suite even when the caller swallows the error", async () => {
+    const { api } = setup("tok", {});
+    let swallowed = false;
+    try {
+      await api.GET("/api/v1/dogs");
+    } catch (e) {
+      swallowed = asProblem(e).type === "network";
+    }
+    expect(swallowed).toBe(true);
+    // The jest afterEach runs this same check; here we prove it throws, then clear the list.
+    expect(() => assertNoUnmatchedCalls()).toThrow("GET /api/v1/dogs");
+    expect(() => assertNoUnmatchedCalls()).not.toThrow();
+  });
+
+  test("a 2xx non-JSON body is an internal-error, not a network error", async () => {
+    const { api } = setup("tok", {
+      "GET /api/v1/dogs": () =>
+        new Response("<html>oops</html>", { status: 200, headers: { "Content-Type": "text/html" } }),
+    });
+    let caught: unknown;
+    try {
+      unwrap(await api.GET("/api/v1/dogs"));
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeDefined();
+    expect(asProblem(caught).type).toBe("internal-error");
   });
 });

@@ -18,6 +18,14 @@ describe("toProblem", () => {
     expect(toProblem(422, { detail: [{ msg: "x" }] }).type).toBe("internal-error");
   });
 
+  test("a body with only a type is still a problem", () => {
+    expect(toProblem(409, { type: "run-closed" })).toMatchObject({
+      type: "run-closed",
+      status: 409,
+      detail: "",
+    });
+  });
+
   test("a thrown fetch becomes a network problem with status 0", () => {
     expect(networkProblem(new TypeError("Failed to fetch"))).toMatchObject({
       type: "network",

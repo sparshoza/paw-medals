@@ -11,6 +11,15 @@ export type FakeCall = {
   headers: Record<string, string>;
 };
 
+const unmatched: string[] = [];
+
+/** Throws (and clears the list) when any fake saw a call that no route matched. */
+export function assertNoUnmatchedCalls(): void {
+  if (unmatched.length === 0) return;
+  const list = unmatched.splice(0).join(", ");
+  throw new Error(`fakeApi: unmatched calls: ${list}`);
+}
+
 export function problemResponse(status: number, type: string, detail = ""): Response {
   const body = { type, title: type, status, detail: detail || type };
   return new Response(JSON.stringify(body), {
@@ -79,6 +88,8 @@ export function fakeApi(routes: Record<string, Route>): {
         headers: { "Content-Type": "application/json" },
       });
     }
+    // Recorded so the jest afterEach check fails the test even if the caller swallows the error.
+    unmatched.push(`${method} ${url.pathname}`);
     throw new Error(`fakeApi: no route for ${method} ${url.pathname}`);
   };
 
