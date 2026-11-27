@@ -1,0 +1,1 @@
+"""Paw Medals backend."""
