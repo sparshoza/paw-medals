@@ -8,6 +8,7 @@ import { Alert } from "./icons";
 import { colour, radius, size, space } from "./tokens";
 
 export type InputHandle = ComponentRef<typeof TextInput>;
+export type FocusHandle = ComponentRef<typeof View>;
 
 type Common = {
   label: string;
@@ -15,7 +16,7 @@ type Common = {
   helper?: string;
 };
 
-function Frame({ label, error, helper, children }: Common & { children: ReactNode }) {
+export function FieldFrame({ label, error, helper, children }: Common & { children: ReactNode }) {
   const { surface } = useSurface();
   return (
     <View style={styles.frame}>
@@ -55,6 +56,7 @@ type TextProps = Common & {
   maxLength?: number;
   keyboardType?: TextInputProps["keyboardType"];
   placeholder?: string;
+  autoCapitalize?: TextInputProps["autoCapitalize"];
 };
 
 /** A labelled text input. The label and the error or helper are read with the field. */
@@ -68,10 +70,11 @@ export function TextField({
   maxLength,
   keyboardType,
   placeholder,
+  autoCapitalize = "words",
 }: TextProps) {
   const [focused, setFocused] = useState(false);
   return (
-    <Frame label={label} error={error} helper={helper}>
+    <FieldFrame label={label} error={error} helper={helper}>
       <TextInput
         ref={inputRef}
         accessibilityLabel={label}
@@ -85,7 +88,7 @@ export function TextField({
         placeholderTextColor={colour.inkMuted}
         autoComplete="off"
         autoCorrect={false}
-        autoCapitalize="words"
+        autoCapitalize={autoCapitalize}
         importantForAutofill="no"
         textContentType="none"
         spellCheck={false}
@@ -93,7 +96,7 @@ export function TextField({
         onBlur={() => setFocused(false)}
         style={inputStyle(focused, Boolean(error))}
       />
-    </Frame>
+    </FieldFrame>
   );
 }
 
@@ -108,7 +111,7 @@ type NumberProps = Common & {
 export function NumberField({ label, value, onChange, error, helper, inputRef, unit }: NumberProps) {
   const [focused, setFocused] = useState(false);
   return (
-    <Frame label={label} error={error} helper={helper}>
+    <FieldFrame label={label} error={error} helper={helper}>
       <View style={styles.numberRow}>
         <TextInput
           ref={inputRef}
@@ -130,7 +133,7 @@ export function NumberField({ label, value, onChange, error, helper, inputRef, u
         />
         {unit ? <AppText variant="body">{unit}</AppText> : null}
       </View>
-    </Frame>
+    </FieldFrame>
   );
 }
 
@@ -140,6 +143,8 @@ type DateProps = Common & {
   onChange(v: string): void;
   min: string;
   max: string;
+  /** The control that takes focus when the form points at this field. */
+  focusRef?: Ref<FocusHandle>;
 };
 
 function pad(n: number): string {
@@ -158,14 +163,15 @@ function toLocalDate(ymd: string): Date {
 }
 
 /** System date picker on native, a date input with min and max on web. */
-export function DateField({ label, value, onChange, error, helper, min, max }: DateProps) {
+export function DateField({ label, value, onChange, error, helper, min, max, focusRef }: DateProps) {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
 
   if (isWeb()) {
     return (
-      <Frame label={label} error={error} helper={helper}>
+      <FieldFrame label={label} error={error} helper={helper}>
         {createElement("input", {
+          ref: focusRef,
           type: "date",
           value,
           min,
@@ -191,7 +197,7 @@ export function DateField({ label, value, onChange, error, helper, min, max }: D
             boxSizing: "border-box",
           },
         })}
-      </Frame>
+      </FieldFrame>
     );
   }
 
@@ -201,8 +207,9 @@ export function DateField({ label, value, onChange, error, helper, min, max }: D
   }
 
   return (
-    <Frame label={label} error={error} helper={helper}>
+    <FieldFrame label={label} error={error} helper={helper}>
       <Pressable
+        ref={focusRef}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityValue={{ text: value || "Not chosen" }}
@@ -223,7 +230,7 @@ export function DateField({ label, value, onChange, error, helper, min, max }: D
           onChange={picked}
         />
       ) : null}
-    </Frame>
+    </FieldFrame>
   );
 }
 

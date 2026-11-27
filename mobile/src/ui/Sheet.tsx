@@ -14,7 +14,14 @@ import { SurfaceProvider } from "./context";
 import { trapTarget, type FocusableLike } from "./focusTrap";
 import { colour, motion, radius, space } from "./tokens";
 
-type Props = { open: boolean; onClose(): void; title: string; children: ReactNode };
+type Props = {
+  open: boolean;
+  onClose(): void;
+  title: string;
+  children: ReactNode;
+  /** False when the content scrolls itself (a list), to avoid nesting scrollers. */
+  scroll?: boolean;
+};
 
 const OFFSET = 600;
 
@@ -22,7 +29,7 @@ const OFFSET = 600;
  * Bottom sheet on native, centred dialog on web, always with a visible Close button.
  * Translate over 200 ms; under reduced motion an opacity fade over 120 ms.
  */
-export function Sheet({ open, onClose, title, children }: Props) {
+export function Sheet({ open, onClose, title, children, scroll = true }: Props) {
   const web = isWeb();
   const reduced = useReducedMotion();
   const [prevOpen, setPrevOpen] = useState(open);
@@ -108,9 +115,13 @@ export function Sheet({ open, onClose, title, children }: Props) {
         </View>
         <Button kind="secondary" label="Close" onPress={onClose} />
       </View>
-      <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
+      {scroll ? (
+        <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+      ) : (
+        <View style={styles.scroll}>{children}</View>
+      )}
     </SurfaceProvider>
   );
 

@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useState, type Ref } from "react";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import breeds from "../data/breeds.json";
 import { AppText } from "./AppText";
 import { Check } from "./icons";
 import { Sheet } from "./Sheet";
-import { TextField } from "./fields";
+import { FieldFrame, TextField, type FocusHandle } from "./fields";
 import { colour, radius, size, space } from "./tokens";
 
 const MIXED = "Mixed breed";
@@ -17,9 +17,9 @@ export function filterBreeds(query: string): string[] {
   return MIXED.toLowerCase().includes(q) ? [MIXED, ...matches] : matches;
 }
 
-type Props = { value: string | null; onChange(b: string): void; error?: string };
+type Props = { value: string | null; onChange(b: string): void; error?: string; focusRef?: Ref<FocusHandle> };
 
-export function BreedPicker({ value, onChange, error }: Props) {
+export function BreedPicker({ value, onChange, error, focusRef }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const results = filterBreeds(query);
@@ -30,9 +30,9 @@ export function BreedPicker({ value, onChange, error }: Props) {
   }
 
   return (
-    <View style={styles.wrap}>
-      <AppText variant="label">Breed</AppText>
+    <FieldFrame label="Breed" error={error}>
       <Pressable
+        ref={focusRef}
         accessibilityRole="button"
         accessibilityLabel="Breed"
         accessibilityValue={{ text: value ?? "Not chosen" }}
@@ -48,20 +48,23 @@ export function BreedPicker({ value, onChange, error }: Props) {
           {value ?? "Choose a breed"}
         </AppText>
       </Pressable>
-      {error ? (
-        <AppText variant="small" colour="navy">
-          {error}
-        </AppText>
-      ) : null}
-      <Sheet open={open} onClose={close} title="Choose a breed">
+      <Sheet open={open} onClose={close} title="Choose a breed" scroll={false}>
         <View style={styles.sheetBody}>
-          <TextField label="Search breeds" value={query} onChange={setQuery} />
-          {results.length === 0 ? (
-            <AppText variant="body">No breed matches that. Try fewer letters.</AppText>
-          ) : (
-            results.map((b) => (
+          <TextField label="Search breeds" value={query} onChange={setQuery} autoCapitalize="none" />
+          <View accessibilityLiveRegion="polite">
+            <AppText variant="small" colour="inkMuted">
+              {results.length === 0
+                ? "No breed matches that. Try fewer letters."
+                : `${results.length} ${results.length === 1 ? "breed" : "breeds"}`}
+            </AppText>
+          </View>
+          <FlatList
+            style={styles.list}
+            data={results}
+            keyExtractor={(b) => b}
+            keyboardShouldPersistTaps="handled"
+            renderItem={({ item: b }) => (
               <Pressable
-                key={b}
                 accessibilityRole="button"
                 accessibilityLabel={b}
                 accessibilityState={{ selected: b === value }}
@@ -74,16 +77,15 @@ export function BreedPicker({ value, onChange, error }: Props) {
                 <AppText variant={b === value ? "bodyStrong" : "body"}>{b}</AppText>
                 {b === value ? <Check size={20} colour={colour.cobalt} /> : null}
               </Pressable>
-            ))
-          )}
+            )}
+          />
         </View>
       </Sheet>
-    </View>
+    </FieldFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: space.s8 },
   button: {
     minHeight: size.input,
     borderRadius: radius.input,
@@ -92,6 +94,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   sheetBody: { gap: space.s8, paddingBottom: space.s12 },
+  list: { maxHeight: 360, flexGrow: 0 },
   row: {
     minHeight: size.touch,
     flexDirection: "row",

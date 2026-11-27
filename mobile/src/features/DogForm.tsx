@@ -10,7 +10,7 @@ import { useApi } from "../session/session";
 import { AppText } from "../ui/AppText";
 import { BreedPicker } from "../ui/BreedPicker";
 import { Button } from "../ui/Button";
-import { DateField, NumberField, TextField, type InputHandle } from "../ui/fields";
+import { DateField, NumberField, TextField, type FocusHandle, type InputHandle } from "../ui/fields";
 import { InlineNotice } from "../ui/InlineNotice";
 import { space } from "../ui/tokens";
 
@@ -33,13 +33,18 @@ export function mapValidationDetail(detail: string): FieldErrors {
     if (!text) continue;
     const colon = text.indexOf(":");
     const field = colon > 0 ? (text.slice(0, colon).trim().split(".").pop() ?? "") : "";
+    // "field: message", or a message that starts with the field name ("birthdate cannot be in the future").
+    const lead = /^(name|breed|weight_lb|birthdate)\s/.exec(text)?.[1];
+    let key: FieldName | null = null;
+    let message = text;
     if (colon > 0 && FIELDS.includes(field)) {
-      const key = field as FieldName;
-      const message = text.slice(colon + 1).trim();
-      out[key] = out[key] ? `${out[key]}. ${message}` : message;
-    } else {
-      loose.push(text);
+      key = field as FieldName;
+      message = text.slice(colon + 1).trim();
+    } else if (lead) {
+      key = lead as FieldName;
     }
+    if (key) out[key] = out[key] ? `${out[key]}. ${message}` : message;
+    else loose.push(text);
   }
   if (loose.length > 0) out.form = loose.join("; ");
   return out;
@@ -77,9 +82,10 @@ export function DogForm({ initial, onSaved }: Props) {
   const [weight, setWeight] = useState(initial ? String(initial.weight_lb) : "");
   const [birthdate, setBirthdate] = useState(initial?.birthdate ?? "");
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [saved, setSaved] = useState<DogOut | null>(null);
   const nameRef = useRef<InputHandle>(null);
   const weightRef = useRef<InputHandle>(null);
+  const breedRef = useRef<FocusHandle>(null);
+  const birthdateRef = useRef<FocusHandle>(null);
 
   const mutation = useMutation({
     mutationFn: async (body: components["schemas"]["DogCreate"]) => {
@@ -94,7 +100,6 @@ export function DogForm({ initial, onSaved }: Props) {
       return unwrap(await api.POST("/api/v1/dogs", { body }));
     },
     onSuccess: async (dog) => {
-      setSaved(dog);
       await client.invalidateQueries({ queryKey: qk.dogs() });
       onSaved(dog);
     },
@@ -103,13 +108,20 @@ export function DogForm({ initial, onSaved }: Props) {
       if (problem.type === "validation-error") {
         const mapped = mapValidationDetail(problem.detail);
         setErrors(mapped);
-        if (mapped.name) nameRef.current?.focus();
-        else if (mapped.weight_lb) weightRef.current?.focus();
+        focusFirst(mapped);
         return;
       }
       setErrors({ form: problemMessage(problem) });
     },
   });
+
+  /** Focus the first field with an error, in reading order. */
+  function focusFirst(e: FieldErrors) {
+    if (e.name) nameRef.current?.focus();
+    else if (e.breed) breedRef.current?.focus();
+    else if (e.birthdate) birthdateRef.current?.focus();
+    else if (e.weight_lb) weightRef.current?.focus();
+  }
 
   function submit() {
     const next: FieldErrors = {};
@@ -123,12 +135,8 @@ export function DogForm({ initial, onSaved }: Props) {
       next.birthdate = `Pick a date from ${MIN_BIRTHDATE} up to today.`;
     }
     setErrors(next);
-    if (next.name) {
-      nameRef.current?.focus();
-      return;
-    }
-    if (next.breed || next.weight_lb || next.birthdate) {
-      if (next.weight_lb) weightRef.current?.focus();
+    if (next.name || next.breed || next.weight_lb || next.birthdate) {
+      focusFirst(next);
       return;
     }
     mutation.mutate({
@@ -146,11 +154,8 @@ export function DogForm({ initial, onSaved }: Props) {
   const weightValue = parseWeight(weight);
   const weightOk = validWeight(weightValue);
   const birthOk = validDate(birthdate, today);
-  // After a save the server's answer replaces the preview, until the values are edited again.
-  const fromServer =
-    saved && weightOk && weightValue === saved.weight_lb && birthdate === saved.birthdate ? saved : null;
-  const division = weightOk ? (fromServer?.division ?? divisionFor(weightValue)) : null;
-  const senior = birthOk ? (fromServer?.senior ?? isSenior(birthdate, today)) : false;
+  const division = weightOk ? divisionFor(weightValue) : null;
+  const senior = birthOk ? isSenior(birthdate, today) : false;
   const shownName = name.trim() === "" ? "This dog" : name.trim();
   const submitLabel = editing ? "Save changes" : name.trim() === "" ? "Add a dog" : `Add ${name.trim()}`;
 
@@ -173,6 +178,7 @@ export function DogForm({ initial, onSaved }: Props) {
           setBreed(b);
           clear("breed");
         }}
+        focusRef={breedRef}
         {...(errors.breed ? { error: errors.breed } : {})}
       />
       <View style={styles.group}>
@@ -208,6 +214,7 @@ export function DogForm({ initial, onSaved }: Props) {
             clear("birthdate");
           }}
           error={errors.birthdate}
+          focusRef={birthdateRef}
           min={MIN_BIRTHDATE}
           max={today}
         />

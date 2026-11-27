@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { Text, TextInput } from "react-native";
+import { AccessibilityInfo, Text, TextInput, View } from "react-native";
 import NewDog from "../../app/dogs/new";
 import EditDog from "../../app/dogs/[dogId]/edit";
 import { mapValidationDetail } from "../../src/features/DogForm";
@@ -46,7 +46,8 @@ function api(extra: Record<string, () => unknown> = {}) {
 async function fillNew(name: string, weight: string, birthdate?: string) {
   await fireEvent.changeText(await screen.findByLabelText("Name"), name);
   await fireEvent.press(screen.getByRole("button", { name: "Breed" }));
-  await fireEvent.press(await screen.findByRole("button", { name: "Dachshund" }));
+  await fireEvent.changeText(await screen.findByLabelText("Search breeds"), "dach");
+    await fireEvent.press(await screen.findByRole("button", { name: "Dachshund" }));
   await fireEvent.changeText(screen.getByLabelText("Weight in pounds"), weight);
   if (birthdate) {
     await fireEvent.press(screen.getByRole("button", { name: "Birthdate" }));
@@ -69,6 +70,13 @@ describe("mapValidationDetail", () => {
     });
     expect(mapValidationDetail("Something else")).toEqual({ form: "Something else" });
     expect(mapValidationDetail("body.birthdate: bad date")).toEqual({ birthdate: "bad date" });
+    expect(mapValidationDetail("birthdate cannot be in the future")).toEqual({
+      birthdate: "birthdate cannot be in the future",
+    });
+    expect(mapValidationDetail("weight_lb cannot be null.")).toEqual({
+      weight_lb: "weight_lb cannot be null.",
+    });
+    expect(mapValidationDetail("names are odd")).toEqual({ form: "names are odd" });
   });
 });
 
@@ -83,11 +91,20 @@ describe("add a dog", () => {
   test("the division sits on the lower bound", async () => {
     await renderScreen(routes, { initialUrl: "/dogs/new", session: live, api: api() });
     const weight = await screen.findByLabelText("Weight in pounds");
-    await fireEvent.changeText(weight, "25");
-    expect(screen.getByText("medium")).toBeTruthy();
-    await fireEvent.changeText(weight, "90");
-    expect(screen.getByText("large")).toBeTruthy();
+    const cases: [string, string][] = [
+      ["9.9", "toy"],
+      ["10", "small"],
+      ["25", "medium"],
+      ["50", "large"],
+      ["90", "large"],
+      ["90.5", "giant"],
+    ];
+    for (const [lb, division] of cases) {
+      await fireEvent.changeText(weight, lb);
+      expect(screen.getByText(division)).toBeTruthy();
+    }
     await fireEvent.changeText(weight, "251");
+    expect(screen.queryByText("Divisions keep small dogs racing small dogs.")).toBeNull();
     expect(screen.queryByText("giant")).toBeNull();
   });
 
@@ -122,6 +139,69 @@ describe("add a dog", () => {
     // The mocked TextInput shares one focus spy across instances.
     expect(TextInput.prototype.focus).toHaveBeenCalled();
     expect(a.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  test("a breed-only error focuses the breed button and is announced with its field", async () => {
+    await renderScreen(routes, { initialUrl: "/dogs/new", session: live, api: api() });
+    await fireEvent.changeText(await screen.findByLabelText("Name"), "Pretzel");
+    await fireEvent.changeText(screen.getByLabelText("Weight in pounds"), "20");
+    await fireEvent.press(screen.getByRole("button", { name: "Birthdate" }));
+    await fireEvent.changeText(await screen.findByTestId("native-date"), "2017-05-02");
+    const focus = jest.mocked(View.prototype.focus);
+    focus.mockClear();
+    await fireEvent.press(screen.getByRole("button", { name: "Add Pretzel" }));
+    const message = await screen.findByText("Pick a breed. Mixed breed is at the top of the list.");
+    expect(message.parent?.parent?.props.accessibilityLiveRegion).toBe("polite");
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Breed" }).props.accessibilityHint).toBe(
+      "Pick a breed. Mixed breed is at the top of the list.",
+    );
+  });
+
+  test("a birthdate-only error focuses the birthdate control", async () => {
+    await renderScreen(routes, { initialUrl: "/dogs/new", session: live, api: api() });
+    await fireEvent.changeText(await screen.findByLabelText("Name"), "Pretzel");
+    await fireEvent.press(screen.getByRole("button", { name: "Breed" }));
+    await fireEvent.changeText(await screen.findByLabelText("Search breeds"), "dach");
+    await fireEvent.press(await screen.findByRole("button", { name: "Dachshund" }));
+    await fireEvent.changeText(screen.getByLabelText("Weight in pounds"), "20");
+    const focus = jest.mocked(View.prototype.focus);
+    focus.mockClear();
+    await fireEvent.press(screen.getByRole("button", { name: "Add Pretzel" }));
+    await screen.findByText("Pick a date from 1996-01-01 up to today.");
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Birthdate" }).props.accessibilityHint).toBe(
+      "Pick a date from 1996-01-01 up to today.",
+    );
+  });
+
+  test("a form-level error is announced", async () => {
+    const spy = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const a = api({ "POST /api/v1/dogs": () => problemResponse(500, "internal-error") });
+    await renderScreen(routes, { initialUrl: "/dogs/new", session: live, api: a });
+    await fillNew("Pretzel", "20", "2017-05-02");
+    await fireEvent.press(screen.getByRole("button", { name: "Add Pretzel" }));
+    const text = await screen.findByText("Something went wrong on our side. Try again.");
+    expect(spy).toHaveBeenCalledWith("Something went wrong on our side. Try again.");
+    let node = text.parent;
+    while (node && node.props.accessibilityRole !== "alert") node = node.parent;
+    expect(node?.props.accessibilityLiveRegion).toBe("polite");
+  });
+
+  test("a server birthdate rejection without a field prefix lands under the birthdate", async () => {
+    const spy = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    spy.mockClear();
+    const a = api({
+      "POST /api/v1/dogs": () => problemResponse(422, "validation-error", "birthdate cannot be in the future"),
+    });
+    await renderScreen(routes, { initialUrl: "/dogs/new", session: live, api: a });
+    await fillNew("Pretzel", "20", "2017-05-02");
+    await fireEvent.press(screen.getByRole("button", { name: "Add Pretzel" }));
+    expect(await screen.findByText("birthdate cannot be in the future")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Birthdate" }).props.accessibilityHint).toBe(
+      "birthdate cannot be in the future",
+    );
+    expect(spy).not.toHaveBeenCalled();
   });
 
   test("shows Saving while pending, then the new dog is active and the screen leaves", async () => {
