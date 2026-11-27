@@ -98,6 +98,31 @@ describe("Dog tab", () => {
     expect(fake.calls.filter((c) => c.path.endsWith("/leaderboard"))).toHaveLength(1);
   });
 
+  test("a best in breed badge in two races names the race on each line", async () => {
+    const second: Run = { ...rankedRun, id: "77777777-7777-4777-8777-777777777771", race_slug: "dog-5k-2026-11-20", race_title: "Dog 5K Nov 20" };
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => [biscuit, pretzel],
+      "GET /api/v1/runs": () => [rankedRun, second],
+      "GET /api/v1/enrollments": () => [],
+      "GET /api/v1/races/:slug/leaderboard": ({ params }) => ({
+        entries: [
+          {
+            rank: 1,
+            run_id: params.slug === second.race_slug ? second.id : rankedRun.id,
+            mine: true,
+            dog_name: "Pretzel",
+            breed: "Dachshund",
+            elapsed_s: 1800,
+            badges: ["best-in-breed"],
+          },
+        ],
+      }),
+    });
+    await open(fake);
+    expect(await screen.findByText("Best in breed: Dachshund, Dog 5K Nov 27 to Dec 3")).toBeOnTheScreen();
+    expect(screen.getByText("Best in breed: Dachshund, Dog 5K Nov 20")).toBeOnTheScreen();
+  });
+
   test("no badges shows the open-week line", async () => {
     await open();
     expect((await screen.findAllByText("No badges yet. The race week is open.")).length).toBeGreaterThan(0);

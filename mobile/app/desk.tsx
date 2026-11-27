@@ -124,9 +124,10 @@ export default function ReviewDesk() {
   const flagged = useFlaggedRuns();
   const fulfilment = useFulfilment();
   const [busy, setBusy] = useState<string[]>([]);
-  const [shipped, setShipped] = useState<string[]>([]);
+  // A copy of each order just marked shipped, kept until the refetch has landed and the linger is over.
+  const [shipped, setShipped] = useState<Order[]>([]);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; runId: string } | null>(null);
   const inflight = useRef(new Set<string>());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
@@ -137,6 +138,13 @@ export default function ReviewDesk() {
       pending.clear();
     };
   }, []);
+
+  // A conflict message goes once the refreshed list no longer holds the run it was about.
+  const noticeRunId = notice?.runId;
+  const heldIds = flagged.data?.map((r) => r.id);
+  useEffect(() => {
+    if (noticeRunId && heldIds && !flagged.isFetching && !heldIds.includes(noticeRunId)) setNotice(null);
+  }, [noticeRunId, heldIds, flagged.isFetching]);
 
   /** Runs one action per id at a time; a second press while one is out does nothing. */
   async function guarded(id: string, work: () => Promise<void>) {
@@ -151,6 +159,16 @@ export default function ReviewDesk() {
     }
   }
 
+  /** An approved run is ranked, so runs, every board and the orders to pack all change. */
+  function refreshAfterDecision() {
+    return Promise.all([
+      client.invalidateQueries({ queryKey: qk.flaggedRuns() }),
+      client.invalidateQueries({ queryKey: qk.runs() }),
+      client.invalidateQueries({ queryKey: ["leaderboard"] }),
+      client.invalidateQueries({ queryKey: qk.fulfilment() }),
+    ]);
+  }
+
   async function decide(run: Flagged, approve: boolean) {
     await guarded(run.id, async () => {
       try {
@@ -161,17 +179,10 @@ export default function ReviewDesk() {
           }),
         );
         setNotice(null);
-        // An approved run is ranked now, so runs, every board and the orders to pack all change.
-        await Promise.all([
-          client.invalidateQueries({ queryKey: qk.flaggedRuns() }),
-          client.invalidateQueries({ queryKey: qk.runs() }),
-          client.invalidateQueries({ queryKey: ["leaderboard"] }),
-          client.invalidateQueries({ queryKey: qk.fulfilment() }),
-        ]);
       } catch (e) {
-        setNotice(problemMessage(asProblem(e)));
-        await client.invalidateQueries({ queryKey: qk.flaggedRuns() });
+        setNotice({ text: problemMessage(asProblem(e)), runId: run.id });
       }
+      await refreshAfterDecision();
     });
   }
 
@@ -183,21 +194,26 @@ export default function ReviewDesk() {
             params: { path: { item_id: order.id } },
           }),
         );
-        setNotice(null);
-        setShipped((s) => [...s, order.id]);
-        announce("Shipped");
-        const t = setTimeout(() => {
-          timers.current.delete(t);
-          setShipped((s) => s.filter((x) => x !== order.id));
-          void client.invalidateQueries({ queryKey: qk.fulfilment() });
-        }, SHIPPED_LINGER_MS);
-        timers.current.add(t);
       } catch (e) {
-        setNotice(problemMessage(asProblem(e)));
+        setNotice({ text: problemMessage(asProblem(e)), runId: "" });
         await client.invalidateQueries({ queryKey: qk.fulfilment() });
+        return;
       }
+      setNotice(null);
+      setShipped((s) => [...s.filter((o) => o.id !== order.id), order]);
+      announce("Shipped");
+      // Refresh now, so leaving early still refreshes; the row stays until the new list has landed.
+      await client.invalidateQueries({ queryKey: qk.fulfilment() });
+      const t = setTimeout(() => {
+        timers.current.delete(t);
+        setShipped((s) => s.filter((o) => o.id !== order.id));
+      }, SHIPPED_LINGER_MS);
+      timers.current.add(t);
     });
   }
+
+  const pending = fulfilment.data ?? [];
+  const orders = [...pending, ...shipped.filter((o) => !pending.some((p) => p.id === o.id))];
 
   const target = flagged.data?.find((r) => r.id === confirming);
 
@@ -210,7 +226,7 @@ export default function ReviewDesk() {
           really posted.
         </AppText>
       </View>
-      {notice ? <InlineNotice kind="error">{notice}</InlineNotice> : null}
+      {notice ? <InlineNotice kind="error">{notice.text}</InlineNotice> : null}
 
       <AppText variant="h3" role="heading" level={2}>
         Held runs
@@ -237,14 +253,14 @@ export default function ReviewDesk() {
         To pack and ship
       </AppText>
       <QueryState query={fulfilment} ground="light" placeholder={<PlaceholderBlock height={180} />}>
-        {(fulfilment.data ?? []).length === 0 ? (
+        {orders.length === 0 ? (
           <AppText variant="body">Nothing to ship yet. Finishers show up here.</AppText>
         ) : (
-          (fulfilment.data ?? []).map((order) => (
+          orders.map((order) => (
             <OrderRow
               key={order.id}
               order={order}
-              shipped={shipped.includes(order.id)}
+              shipped={shipped.some((o) => o.id === order.id)}
               busy={busy.includes(order.id)}
               onShip={() => void ship(order)}
             />

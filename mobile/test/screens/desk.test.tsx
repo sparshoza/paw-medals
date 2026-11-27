@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Text } from "react-native";
 import Desk from "../../app/desk";
@@ -72,9 +73,28 @@ async function open(fake = api()) {
   return renderScreen(routes, { initialUrl: "/desk", api: fake, session: live });
 }
 
+let invalidated: unknown[][] = [];
+
 beforeEach(async () => {
   await AsyncStorage.clear();
+  invalidated = [];
+  const original = QueryClient.prototype.invalidateQueries;
+  jest.spyOn(QueryClient.prototype, "invalidateQueries").mockImplementation(function (
+    this: QueryClient,
+    ...args: Parameters<QueryClient["invalidateQueries"]>
+  ) {
+    invalidated.push([...((args[0]?.queryKey as unknown[] | undefined) ?? [])]);
+    return original.apply(this, args);
+  });
 });
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+const keys = () => invalidated.map((k) => k[0]);
+const gets = (fake: ReturnType<typeof api>, path: string) =>
+  fake.calls.filter((c) => c.method === "GET" && c.path === path).length;
 
 describe("Review desk", () => {
   test("says it only sees the sandbox and that nothing really ships", async () => {
@@ -101,6 +121,7 @@ describe("Review desk", () => {
       expect(fake.calls.find((c) => c.path.endsWith("/decision"))?.body).toEqual({ approve: true }),
     );
     expect(await screen.findByText(NO_HELD)).toBeOnTheScreen();
+    expect(keys()).toEqual(expect.arrayContaining(["flagged-runs", "runs", "leaderboard", "fulfilment"]));
   });
 
   test("Leave it out asks first, then posts approve false", async () => {
@@ -114,6 +135,7 @@ describe("Review desk", () => {
       expect(fake.calls.find((c) => c.path.endsWith("/decision"))?.body).toEqual({ approve: false }),
     );
     expect(await screen.findByText(NO_HELD)).toBeOnTheScreen();
+    expect(keys()).toEqual(expect.arrayContaining(["flagged-runs", "runs", "leaderboard", "fulfilment"]));
   });
 
   test("a run that was already left out shows Left out and no buttons", async () => {
@@ -123,12 +145,46 @@ describe("Review desk", () => {
     expect(screen.queryByRole("button", { name: "Leave it out" })).toBeNull();
   });
 
-  test("a decision conflict refreshes and shows the server detail", async () => {
-    await open(
-      api({ decision: () => problemResponse(409, "not-flagged", "Only flagged runs can be decided.") }),
-    );
+  test("a decision conflict refreshes the same keys and shows the server detail", async () => {
+    const fake = api({
+      decision: () => problemResponse(409, "not-flagged", "Only flagged runs can be decided."),
+    });
+    await open(fake);
     await fireEvent.press(await screen.findByRole("button", { name: "Count this run" }));
     expect(await screen.findByText("Only flagged runs can be decided.")).toBeOnTheScreen();
+    expect(keys()).toEqual(expect.arrayContaining(["flagged-runs", "runs", "leaderboard", "fulfilment"]));
+    await waitFor(() => expect(gets(fake, "/api/v1/admin/flagged-runs")).toBe(2));
+    // The list still holds the run, so the message stays.
+    expect(screen.getByText("Only flagged runs can be decided.")).toBeOnTheScreen();
+  });
+
+  test("the conflict message goes once the refreshed list no longer holds the run", async () => {
+    let list: Flagged[] = [held];
+    const fake = fakeApi({
+      "GET /api/v1/admin/flagged-runs": () => list,
+      "GET /api/v1/admin/fulfilment": () => [],
+      "GET /api/v1/runs": () => [],
+      "POST /api/v1/admin/runs/:id/decision": () => {
+        list = [];
+        return problemResponse(409, "not-flagged", "Only flagged runs can be decided.");
+      },
+    });
+    await open(fake);
+    await fireEvent.press(await screen.findByRole("button", { name: "Count this run" }));
+    expect(await screen.findByText(NO_HELD)).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByText("Only flagged runs can be decided.")).toBeNull());
+  });
+
+  test("a shipped row never flips back to Mark as shipped while the refetch is out", async () => {
+    // The list keeps returning the order, as a stale or slow refetch would.
+    const fake = api({ shipped: () => ({ ...order, shipped_at: "2026-11-28T12:00:00Z" }) });
+    await open(fake);
+    await fireEvent.press(await screen.findByRole("button", { name: "Mark as shipped" }));
+    expect(await screen.findByText("Shipped")).toBeOnTheScreen();
+    // The refresh starts at once, not after the linger.
+    await waitFor(() => expect(gets(fake, "/api/v1/admin/fulfilment")).toBe(2));
+    expect(screen.queryByRole("button", { name: "Mark as shipped" })).toBeNull();
+    expect(screen.getByText("Shipped")).toBeOnTheScreen();
   });
 
   test("Mark as shipped posts, shows Shipped, then the row leaves", async () => {

@@ -62,17 +62,22 @@ function RowLink({ label, onPress }: { label: string; onPress(): void }) {
   );
 }
 
-function badgeLines(dog: DogOut, runs: Run[], entries: Map<string, Entry[]>): string[] {
-  const lines: string[] = [];
+type BadgeLine = { key: string; text: string };
+
+function badgeLines(dog: DogOut, runs: Run[], entries: Map<string, Entry[]>): BadgeLine[] {
+  const found: { run: Run; badge: string }[] = [];
   for (const run of runs) {
     if (run.dog_id !== dog.id || run.status !== "ranked") continue;
     const entry = entries.get(run.race_slug)?.find((e) => e.run_id === run.id);
-    for (const badge of entry?.badges ?? []) {
-      const sentence = badgeSentence(badge, dog.breed);
-      lines.push(badge === "best-in-breed" ? sentence : `${sentence}, ${run.race_title}`);
-    }
+    for (const badge of entry?.badges ?? []) found.push({ run, badge });
   }
-  return lines;
+  const bestCount = found.filter((f) => f.badge === "best-in-breed").length;
+  return found.map(({ run, badge }) => {
+    const sentence = badgeSentence(badge, dog.breed);
+    // The race title tells repeated badges apart; a single best-in-breed needs none.
+    const plain = badge === "best-in-breed" && bestCount === 1;
+    return { key: `${run.id}-${badge}`, text: plain ? sentence : `${sentence}, ${run.race_title}` };
+  });
 }
 
 function DogCard({
@@ -86,7 +91,7 @@ function DogCard({
 }: {
   dog: DogOut;
   active: boolean;
-  badges: string[];
+  badges: BadgeLine[];
   boardsReady: boolean;
   runs: Run[];
   enrollments: Enrollment[];
@@ -141,8 +146,8 @@ function DogCard({
             Badges
           </AppText>
           {badges.length > 0 ? (
-            badges.map((text) => (
-              <View key={text} style={styles.badge}>
+            badges.map(({ key, text }) => (
+              <View key={key} style={styles.badge}>
                 <Medal size={22} colour={colour.navy} />
                 <View style={styles.flex}>
                   <AppText variant="body">{text}</AppText>
