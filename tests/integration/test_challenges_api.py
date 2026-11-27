@@ -1,5 +1,3 @@
-# ruff: noqa: E501, F811
-# Fixtures client and settings are reused from test_dogs.
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -10,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from paw_medals.models import Challenge, Enrollment, Sandbox, Selfie, Walk
-from tests.integration.test_dogs import NOW, _auth, _body, client, settings  # noqa: F401
+from tests.integration.conftest import NOW, auth_headers, dog_body
 
 pytestmark = pytest.mark.integration
 
@@ -30,11 +28,11 @@ def challenge(db: Session) -> Challenge:
 
 @pytest.fixture
 def headers(client: TestClient) -> dict[str, str]:
-    return _auth(client)
+    return auth_headers(client)
 
 
 def _dog(client: TestClient, headers: dict[str, str], name: str = "Biscuit") -> str:
-    response = client.post("/api/v1/dogs", json=_body(name=name), headers=headers)
+    response = client.post("/api/v1/dogs", json=dog_body(name=name), headers=headers)
     return str(response.json()["id"])
 
 
@@ -48,8 +46,11 @@ def _enroll(client: TestClient, headers: dict[str, str], dog_id: str) -> str:
 
 def _walk_body(dog_id: str, **over: Any) -> dict[str, Any]:
     body: dict[str, Any] = {
-        "dog_id": dog_id, "distance_m": 3000, "walked_on": TODAY, "source": "manual",
-    }  # fmt: skip
+        "dog_id": dog_id,
+        "distance_m": 3000,
+        "walked_on": TODAY,
+        "source": "manual",
+    }
     body.update(over)
     return body
 
@@ -58,10 +59,15 @@ def _seed_walk(db: Session, dog_id: str, meters: int, walked_on: Any) -> None:
     sandbox_id = db.scalars(select(Sandbox.id)).first()
     db.add(
         Walk(
-            sandbox_id=sandbox_id, dog_id=uuid.UUID(dog_id), source="tracked",
-            distance_m=meters, credited_m=meters, walked_on=walked_on, flagged=False,
+            sandbox_id=sandbox_id,
+            dog_id=uuid.UUID(dog_id),
+            source="tracked",
+            distance_m=meters,
+            credited_m=meters,
+            walked_on=walked_on,
+            flagged=False,
         )
-    )  # fmt: skip
+    )
     db.flush()
 
 
@@ -122,11 +128,11 @@ def test_manual_walk_over_8_miles_is_flagged(client: TestClient, headers: dict[s
 
 def test_two_walks_same_day_respect_cap(client: TestClient, headers: dict[str, str]) -> None:
     dog_id = _dog(client, headers)
-    credited = [
-        client.post("/api/v1/walks", json=_walk_body(dog_id, distance_m=m), headers=headers)
-        .json()["credited_m"]
-        for m in (12000, 8000, 100)
-    ]  # fmt: skip
+    credited = []
+    for meters in (12000, 8000, 100):
+        walk = _walk_body(dog_id, distance_m=meters)
+        response = client.post("/api/v1/walks", json=walk, headers=headers)
+        credited.append(response.json()["credited_m"])
     assert credited == [12000, 4093, 0]
 
 
@@ -165,24 +171,30 @@ def test_progress_and_stamps(
     response = client.get(f"/api/v1/enrollments/{enrollment_id}", headers=headers)
     assert response.status_code == 200
     assert response.json() == {
-        "progress_m": seeded, "goal_m": GOAL, "stamps_earned": 6, "stamps_total": 10,
+        "progress_m": seeded,
+        "goal_m": GOAL,
+        "stamps_earned": 6,
+        "stamps_total": 10,
         "finished_at": None,
-    }  # fmt: skip
+    }
 
 
 def test_enrollment_hidden_from_other_sandbox(
     client: TestClient, challenge: Challenge, headers: dict[str, str]
 ) -> None:
     enrollment_id = _enroll(client, headers, _dog(client, headers))
-    other = _auth(client)
+    other = auth_headers(client)
     assert client.get(f"/api/v1/enrollments/{enrollment_id}", headers=other).status_code == 404
 
 
 def _selfie(db: Session, enrollment_id: str, kind: str = "finish") -> Selfie:
     row = Selfie(
         sandbox_id=db.scalars(select(Sandbox.id)).first(),
-        enrollment_id=uuid.UUID(enrollment_id), kind=kind, storage_key="k", taken_at=NOW,
-    )  # fmt: skip
+        enrollment_id=uuid.UUID(enrollment_id),
+        kind=kind,
+        storage_key="k",
+        taken_at=NOW,
+    )
     db.add(row)
     db.flush()
     return row

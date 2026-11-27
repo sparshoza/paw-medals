@@ -3,19 +3,26 @@
 import os
 from collections.abc import Iterator
 from contextlib import ExitStack
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from paw_medals.db import normalize_url
+from paw_medals.db import get_db, normalize_url
+from paw_medals.main import create_app
+from paw_medals.sandbox.auth import get_now
+from paw_medals.settings import Settings, get_settings
 from tests.integration.pg import find_pg_bin, temporary_postgres
 
 ROOT = Path(__file__).resolve().parents[2]
+NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture(scope="session")
@@ -64,3 +71,42 @@ def table_names(engine: Engine) -> set[str]:
             text("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")
         )
         return {r[0] for r in rows}
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return Settings(
+        database_url="postgresql://unused",
+        jwt_secret="test-secret-test-secret-test-secret-1234",
+        storage_backend="memory",
+        r2_bucket="b",
+        client_hash_salt="salt",
+    )
+
+
+@pytest.fixture
+def client(db: Session, settings: Settings) -> Iterator[TestClient]:
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_now] = lambda: NOW
+    with TestClient(app) as c:
+        yield c
+
+
+def auth_headers(client: TestClient) -> dict[str, str]:
+    """Start a demo session and return its bearer header."""
+    response = client.post("/api/v1/sessions")
+    assert response.status_code == 201, response.text
+    return {"Authorization": f"Bearer {response.json()['token']}"}
+
+
+def dog_body(**over: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "name": "Biscuit",
+        "breed": "Beagle",
+        "weight_lb": 30,
+        "birthdate": "2020-01-01",
+    }
+    body.update(over)
+    return body
