@@ -2,6 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Text } from "react-native";
 import RunSelfie from "../../app/runs/[runId]/selfie";
+import { config } from "../../src/config";
+import { reanchor } from "../../src/domain/geo";
 import { isWeb } from "../../src/platform";
 import { fakeApi, problemResponse } from "../fakeApi";
 import { session } from "../fixtures";
@@ -131,4 +133,103 @@ test("with no stored run and no run list, nothing is written from the phone cloc
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   expect(await AsyncStorage.getItem(`run:${RUN}`)).toBeNull();
+});
+
+describe("finishing with GPS points still stored", () => {
+  const QUEUED = [
+    { t: "2026-11-28T14:30:00Z", lat: 51.5, lon: -0.12 },
+    { t: "2026-11-28T14:30:05Z", lat: 51.5001, lon: -0.12 },
+    { t: "2026-11-28T14:30:10Z", lat: 51.5002, lon: -0.12 },
+  ];
+  const ANCHOR = { lat: 51.49, lon: -0.13 };
+  const gpsStored = {
+    ...stored,
+    mode: "gps",
+    trackId: null,
+    startSelfieDone: true,
+    sentCount: 400,
+    acceptedTotal: 400,
+    points: [{ t: "2026-11-28T14:00:00Z", ...ANCHOR }, ...QUEUED],
+    queued: QUEUED,
+    anchor: ANCHOR,
+  };
+  const before = config.demoMode;
+  afterEach(() => {
+    config.demoMode = before;
+  });
+
+  async function finishWith(api: ReturnType<typeof fakeApi>) {
+    await AsyncStorage.setItem(`run:${RUN}`, JSON.stringify(gpsStored));
+    await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=finish`, api, session: live });
+    await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
+  }
+
+  test("the stored queue is sent, re-anchored in demo mode, before the finish", async () => {
+    config.demoMode = true;
+    const api = fakeApi({
+      "POST /api/v1/demo/selfies": () => SELFIE,
+      "POST /api/v1/runs/:id/points": () => ({ accepted: 3 }),
+      "POST /api/v1/runs/:id/finish": () => ({}),
+    });
+    await finishWith(api);
+    expect(await screen.findByText("Result page")).toBeTruthy();
+    const paths = api.calls.map((c) => c.path).filter((p) => p !== "/api/v1/demo/selfies");
+    expect(paths).toEqual([`/api/v1/runs/${RUN}/points`, `/api/v1/runs/${RUN}/finish`]);
+    expect(api.calls.find((c) => c.path.endsWith("/points"))?.body).toEqual({ points: reanchor(QUEUED, ANCHOR) });
+    const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
+    expect(saved.queued).toEqual([]);
+    expect(saved.sentCount).toBe(403);
+  });
+
+  test("outside demo mode the points go as recorded", async () => {
+    config.demoMode = false;
+    const api = fakeApi({
+      "POST /api/v1/demo/selfies": () => SELFIE,
+      "POST /api/v1/runs/:id/points": () => ({ accepted: 3 }),
+      "POST /api/v1/runs/:id/finish": () => ({}),
+    });
+    await finishWith(api);
+    expect(await screen.findByText("Result page")).toBeTruthy();
+    expect(api.calls.find((c) => c.path.endsWith("/points"))?.body).toEqual({ points: QUEUED });
+  });
+
+  test("offline, the run is not finished: a retry sends the points, then finishes", async () => {
+    let online = false;
+    const api = fakeApi({
+      "POST /api/v1/demo/selfies": () => SELFIE,
+      "POST /api/v1/runs/:id/points": () => (online ? { accepted: 3 } : problemResponse(503, "unavailable")),
+      "POST /api/v1/runs/:id/finish": () => ({}),
+    });
+    await finishWith(api);
+    expect(
+      await screen.findByText("Could not send the last 3 GPS points. Check the connection and try again."),
+    ).toBeTruthy();
+    expect(api.calls.filter((c) => c.path.endsWith("/finish"))).toHaveLength(0);
+    expect(screen.queryByText("Result page")).toBeNull();
+    online = true;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Result page")).toBeTruthy();
+    expect(api.calls.filter((c) => c.path.endsWith("/finish"))).toHaveLength(1);
+  });
+
+  test("a run the server already closed goes to the result", async () => {
+    const api = fakeApi({
+      "POST /api/v1/demo/selfies": () => SELFIE,
+      "POST /api/v1/runs/:id/points": () => problemResponse(409, "run-closed"),
+    });
+    await finishWith(api);
+    expect(await screen.findByText("Result page")).toBeTruthy();
+  });
+
+  test("a run that is full finishes with the points already sent", async () => {
+    const api = fakeApi({
+      "POST /api/v1/demo/selfies": () => SELFIE,
+      "POST /api/v1/runs/:id/points": () => problemResponse(422, "too-many-points"),
+      "POST /api/v1/runs/:id/finish": () => ({}),
+    });
+    await finishWith(api);
+    expect(await screen.findByText("Result page")).toBeTruthy();
+    expect(api.calls.filter((c) => c.path.endsWith("/finish"))).toHaveLength(1);
+  });
 });

@@ -240,6 +240,18 @@ function GpsLive({ runId, state, header }: { runId: string; state: RunState; hea
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // The finish wait outlives a tap on "Pause and leave": once the screen is gone, its timer and a
+  // late stop() must not send the visitor on to the finish photo.
+  const mounted = useRef(true);
+  const stopTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(stopTimer.current);
+    };
+  }, []);
+
   useKeepScreenAwake(true);
 
   useEffect(() => {
@@ -254,21 +266,20 @@ function GpsLive({ runId, state, header }: { runId: string; state: RunState; hea
     leaving.current = true;
     setBusy(true);
     setConfirming(false);
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       // Buffered points go first, but offline this could wait forever: after a while go on anyway.
-      // The queue stays stored and the engine sends it when the screen is open with a signal.
+      // The queue stays stored and the finish photo screen sends it before the run is finished.
       await Promise.race([
         g.stop(),
         new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, STOP_WAIT_MS);
+          stopTimer.current = setTimeout(resolve, STOP_WAIT_MS);
         }),
       ]);
     } catch {
       // Nothing to wait for; the finish photo is still the next step.
     } finally {
-      clearTimeout(timer);
-      goFinishSelfie(runId);
+      clearTimeout(stopTimer.current);
+      if (mounted.current) goFinishSelfie(runId);
     }
   }
 

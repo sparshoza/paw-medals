@@ -312,6 +312,40 @@ describe("gps", () => {
     }
   });
 
+  test("leaving while the finish waits: a late stop does not pull the visitor to the finish selfie", async () => {
+    let release: () => void = () => {};
+    mockStop.mockReturnValue(new Promise<void>((r) => (release = r)));
+    await open("gps");
+    await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3");
+    await act(async () => mockGpsStore.set({ distanceM: FINISH_GATE_M }));
+    await fireEvent.press(screen.getByRole("button", { name: "Take the finish selfie" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Pause and leave" }));
+    expect(await screen.findByText("Race page")).toBeTruthy();
+    await act(async () => release());
+    expect(screen.queryByText("Selfie page finish")).toBeNull();
+    expect(screen.getByText("Race page")).toBeTruthy();
+  });
+
+  test("leaving while the finish waits: the 10 s wait is cleared with the screen", async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      mockStop.mockReturnValue(new Promise(() => {}));
+      await open("gps");
+      await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3");
+      await act(async () => mockGpsStore.set({ distanceM: FINISH_GATE_M }));
+      await fireEvent.press(screen.getByRole("button", { name: "Take the finish selfie" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Pause and leave" }));
+      expect(await screen.findByText("Race page")).toBeTruthy();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10000);
+      });
+      expect(screen.queryByText("Selfie page finish")).toBeNull();
+      expect(screen.getByText("Race page")).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("keeps the screen awake while mounted and releases it on leaving", async () => {
     await open("gps");
     await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3");

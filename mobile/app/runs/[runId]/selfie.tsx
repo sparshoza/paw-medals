@@ -6,9 +6,11 @@ import { problemMessage } from "../../../src/api/messages";
 import { asProblem, unwrap } from "../../../src/api/problem";
 import { qk, runsQuery } from "../../../src/api/queries";
 import type { components } from "../../../src/api/schema";
+import { config } from "../../../src/config";
 import { SelfieStep } from "../../../src/features/SelfieStep";
 import { isWeb } from "../../../src/platform";
 import { loadRun, saveRun, type RunState } from "../../../src/run/runStore";
+import { sendStoredPoints } from "../../../src/run/sendStored";
 import { useApi } from "../../../src/session/session";
 import { Button } from "../../../src/ui/Button";
 import { InlineNotice } from "../../../src/ui/InlineNotice";
@@ -17,6 +19,8 @@ import { Screen } from "../../../src/ui/Screen";
 type RunSummary = components["schemas"]["RunSummary"];
 
 const UNREACHABLE = "Could not reach the server. Check the connection and try again.";
+const unsent = (n: number) =>
+  `Could not send the last ${n} GPS ${n === 1 ? "point" : "points"}. Check the connection and try again.`;
 
 /**
  * Only the field this screen owns; everything else the run engine stored is kept as it was.
@@ -74,6 +78,21 @@ export default function RunSelfie() {
     finishing.current = true;
     setError(null);
     setRetry(null);
+    const again = () => () => void finish();
+    // Points still queued from the live screen go first: the server judges the run on what it has.
+    const sent = await sendStoredPoints(api, runId, config.demoMode);
+    if (!sent.ok && sent.outcome !== "full" && sent.outcome !== "outOfWindow") {
+      if (sent.outcome === "closed" || sent.problem.type === "no-active-session") {
+        router.replace(result);
+        return;
+      }
+      finishing.current = false;
+      // An ended session sends the visitor to the landing page on its own.
+      if (sent.outcome === "ended") return;
+      setError(sent.outcome === "retry" ? unsent(sent.left) : problemMessage(sent.problem));
+      setRetry(again);
+      return;
+    }
     try {
       unwrap(await api.POST("/api/v1/runs/{run_id}/finish", { params: { path: { run_id: runId } } }));
       // The result reads the standing and podium from the boards, which now hold this run.
@@ -90,7 +109,7 @@ export default function RunSelfie() {
       }
       finishing.current = false;
       setError(problem.type === "network" ? UNREACHABLE : problemMessage(problem));
-      setRetry(() => () => void finish());
+      setRetry(again);
     }
   }
 
