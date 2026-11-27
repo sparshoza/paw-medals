@@ -18,7 +18,12 @@ export function KilometreStrip({ metres, ground }: { metres: number; ground: "na
 
   return (
     <View style={styles.wrap}>
-      <Svg width="100%" viewBox={`0 0 ${W} 36`} style={styles.svg} accessible={false}>
+      <Svg width="100%" viewBox={`0 0 ${W} 36`} style={styles.svg}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
         <Line x1={X0} y1={18} x2={X1} y2={18} stroke={stroke} strokeWidth={3} strokeDasharray="2 8" strokeLinecap="round" />
         {xs.map((x, i) =>
           km >= i + 1 ? (

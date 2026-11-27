@@ -50,8 +50,7 @@ const styles = StyleSheet.create({
     width: 84,
     height: 24,
     backgroundColor: colour.yellow,
-    opacity: 0.85,
   },
-  tapeTop: { top: -12, alignSelf: "center", left: "50%", marginLeft: -42, transform: [{ rotate: "-8deg" }] },
+  tapeTop: { top: -12, left: "50%", marginLeft: -42, transform: [{ rotate: "-8deg" }] },
   tapeSide: { bottom: 8, right: -28, transform: [{ rotate: "-8deg" }] },
 });

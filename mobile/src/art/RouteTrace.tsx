@@ -59,10 +59,10 @@ export function RouteTrace({ points, ground, view, finished, distanceM, targetKm
 
   const label = `Route so far, ${(distanceM / 1000).toFixed(1)} of ${targetKm} kilometres`;
   const [layoutW, setLayoutW] = useState(0);
-  const scale = layoutW > 0 ? layoutW / w : 1;
+  const scale = layoutW / w;
 
   return (
-    <View style={styles.wrap} onLayout={(e: LayoutChangeEvent) => setLayoutW(e.nativeEvent.layout.width)}>
+    <View testID="route-trace" style={styles.wrap} onLayout={(e: LayoutChangeEvent) => setLayoutW(e.nativeEvent.layout.width)}>
       <Svg
         width="100%"
         viewBox={`0 0 ${w} ${h}`}
@@ -93,12 +93,15 @@ export function RouteTrace({ points, ground, view, finished, distanceM, targetKm
           </G>
         ) : null}
       </Svg>
-      {!finished && end ? <CurrentMarker x={end.x * scale} y={end.y * scale} /> : null}
+      {!finished && end && layoutW > 0 ? <CurrentMarker x={end.x * scale} y={end.y * scale} /> : null}
     </View>
   );
 }
 
-/** White paw marker. Moves by transform only; jumps under reduced motion. */
+/**
+ * White paw marker, mounted only once the width is known so its first position is exact.
+ * Moves by transform only; later moves glide, reduced motion always jumps.
+ */
 function CurrentMarker({ x, y }: { x: number; y: number }) {
   const reduced = useReducedMotion();
   const tx = useSharedValue(x - MARKER / 2);

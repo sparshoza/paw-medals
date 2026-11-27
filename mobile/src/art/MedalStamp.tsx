@@ -37,6 +37,7 @@ export function MedalStamp({ label, finished, size }: { label?: string; finished
       accessibilityRole={label ? "image" : undefined}
       accessibilityElementsHidden={label === undefined}
       importantForAccessibility={label === undefined ? "no-hide-descendants" : "auto"}
+      aria-hidden={label === undefined ? true : undefined}
     >
       <MedalGlyph finished={finished} />
     </Svg>

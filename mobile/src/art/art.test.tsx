@@ -33,8 +33,8 @@ describe("KilometreStrip", () => {
   test("3.2 km shows the text and three filled markers", async () => {
     await render(<KilometreStrip metres={3200} ground="light" />);
     expect(screen.getByText("3.2 of 5 km")).toBeTruthy();
-    expect(screen.getAllByTestId("km-filled")).toHaveLength(3);
-    expect(screen.getAllByTestId("km-empty")).toHaveLength(1);
+    expect(screen.getAllByTestId("km-filled", { hidden: true })).toHaveLength(3);
+    expect(screen.getAllByTestId("km-empty", { hidden: true })).toHaveLength(1);
     for (const k of ["1 km", "2 km", "3 km", "4 km"]) expect(screen.getByText(k)).toBeTruthy();
   });
 });
