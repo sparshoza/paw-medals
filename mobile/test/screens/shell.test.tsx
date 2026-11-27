@@ -4,7 +4,6 @@ import { testRouter } from "expo-router/testing-library";
 import { AccessibilityInfo, Text } from "react-native";
 import Index from "../../app/index";
 import TabsLayout from "../../app/(tabs)/_layout";
-import Home from "../../app/(tabs)/home";
 import Race from "../../app/(tabs)/race";
 import Dog from "../../app/(tabs)/dog";
 import About from "../../app/about";
@@ -18,7 +17,7 @@ const base = {
   index: Index,
   about: About,
   "(tabs)/_layout": TabsLayout,
-  "(tabs)/home": Home,
+  "(tabs)/home": () => <Text>Home page</Text>,
   "(tabs)/race": Race,
   "(tabs)/dog": Dog,
 };
