@@ -13,3 +13,11 @@ export function focusHeading(doc: DocLike | undefined): boolean {
   h1.focus({ preventScroll: true });
   return true;
 }
+
+/** Focus the heading now; if the new screen has not painted it yet, try once more next frame. */
+export function focusHeadingSoon(
+  doc: DocLike | undefined,
+  raf: (cb: () => void) => unknown,
+): void {
+  if (!focusHeading(doc)) raf(() => void focusHeading(doc));
+}

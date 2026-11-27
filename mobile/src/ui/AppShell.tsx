@@ -6,10 +6,18 @@ import { requiresSession } from "../session/guard";
 import { useSession } from "../session/session";
 import { announce } from "./a11y";
 import { DemoBanner } from "./DemoBanner";
-import { focusHeading } from "./routeFocus";
+import { focusHeadingSoon } from "./routeFocus";
 import { routeTitle } from "./routeTitles";
 import { colour } from "./tokens";
 import { WebFrame } from "./WebFrame";
+
+/** Props that take a blocked screen out of tab order and out of screen readers. */
+export function hiddenWhenBlocked(blocked: boolean, web: boolean): Record<string, unknown> {
+  if (!blocked) return {};
+  return web
+    ? { "aria-hidden": true, inert: true }
+    : { importantForAccessibility: "no-hide-descendants", accessibilityElementsHidden: true };
+}
 
 /** Moves focus to the h1 on web and announces the title on native whenever the route changes. */
 function useRouteAnnouncement(pathname: string) {
@@ -20,7 +28,11 @@ function useRouteAnnouncement(pathname: string) {
     if (isWeb()) {
       // After the new screen has painted its heading.
       const t = setTimeout(() => {
-        focusHeading((globalThis as { document?: Parameters<typeof focusHeading>[0] }).document);
+        const g = globalThis as {
+          document?: Parameters<typeof focusHeadingSoon>[0];
+          requestAnimationFrame?: (cb: () => void) => unknown;
+        };
+        focusHeadingSoon(g.document, (cb) => (g.requestAnimationFrame ?? setTimeout)(cb));
       }, 0);
       return () => clearTimeout(t);
     }
@@ -48,7 +60,9 @@ export function AppShell() {
     <WebFrame bare={pathname === "/"}>
       {web && pathname !== "/" ? <DemoBanner /> : null}
       <View style={styles.flex}>
-        <Stack screenOptions={{ headerShown: false }} />
+        <View style={styles.flex} {...hiddenWhenBlocked(blocked, web)}>
+          <Stack screenOptions={{ headerShown: false }} />
+        </View>
         {leave ? <Redirect href="/" /> : null}
         {blocked ? <View style={styles.cover} pointerEvents="auto" accessible={false} /> : null}
       </View>

@@ -70,7 +70,7 @@ export function SessionProvider({
       if (stored && typeof stored.token === "string" && !expired(stored)) {
         next = stored;
       } else if (stored) {
-        await removeKey("session");
+        await removeKey("session").catch(() => {});
       }
       const dog = next ? await getJSON<string>("activeDog") : null;
       if (cancelled) return;
@@ -88,7 +88,9 @@ export function SessionProvider({
     setSession(null);
     setActiveDog(null);
     setEndedReason(reason ?? null);
-    void Promise.all([removeKey("session"), removeKey("activeDog"), removeKeysWithPrefix("run:")]);
+    void Promise.all([removeKey("session"), removeKey("activeDog"), removeKeysWithPrefix("run:")]).catch(() => {
+      // Storage that cannot be cleared must not surface as an unhandled rejection.
+    });
     router.replace("/");
   }, []);
 
@@ -101,7 +103,10 @@ export function SessionProvider({
       createApi({
         baseUrl,
         getToken,
-        onSessionEnded: () => end("expired"),
+        // A late 401 from a request sent with an old token must not end a newer session.
+        onSessionEnded: (usedToken) => {
+          if (usedToken === tokenRef.current) end("expired");
+        },
         ...(fetchImpl ? { fetch: fetchImpl } : {}),
       }),
     [baseUrl, fetchImpl, end, getToken],
@@ -115,10 +120,12 @@ export function SessionProvider({
       personaDogId: out.persona_dog_id,
       personaEnrollmentId: out.persona_enrollment_id,
     };
-    tokenRef.current = next.token;
+    // Persist first, then swap the in-memory token, so a failed write never leaves them apart.
+    await removeKeysWithPrefix("run:");
     await setJSON("session", next);
     if (next.personaDogId) await setJSON("activeDog", next.personaDogId);
     else await removeKey("activeDog");
+    tokenRef.current = next.token;
     setSession(next);
     setActiveDog(next.personaDogId);
     setEndedReason(null);

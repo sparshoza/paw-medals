@@ -8,15 +8,15 @@ type LeaderboardQuery = NonNullable<
 >;
 export type Board = NonNullable<LeaderboardQuery["board"]>;
 
-/** Query keys. The cache is cleared whenever the session changes, so keys carry no token. */
+/** Query keys; a detail nests under its list key so invalidating the list refreshes both. The cache is cleared whenever the session changes, so keys carry no token. */
 export const qk = {
   dogs: () => ["dogs"] as const,
   challenges: () => ["challenges"] as const,
   enrollments: () => ["enrollments"] as const,
-  enrollment: (id: string) => ["enrollment", id] as const,
+  enrollment: (id: string) => ["enrollments", id] as const,
   races: (state: "open" | "past") => ["races", state] as const,
   runs: () => ["runs"] as const,
-  run: (id: string) => ["run", id] as const,
+  run: (id: string) => ["runs", id] as const,
   leaderboard: (slug: string, board: Board) => ["leaderboard", slug, board] as const,
   flaggedRuns: () => ["flagged-runs"] as const,
   fulfilment: () => ["fulfilment"] as const,

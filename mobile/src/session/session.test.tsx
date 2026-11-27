@@ -2,16 +2,23 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, render, screen } from "@testing-library/react-native";
 import { useEffect } from "react";
 import { Text } from "react-native";
-import { fakeApi } from "../../test/fakeApi";
+import { fakeApi, problemResponse } from "../../test/fakeApi";
 import { session as fixtureSession } from "../../test/fixtures";
+import { useApi } from "./session";
 import { SessionProvider, useSession, type SessionApi } from "./session";
+import type { Api } from "../api/client";
 
 const mockReplace = jest.fn();
 jest.mock("expo-router", () => ({ router: { replace: (...a: unknown[]) => mockReplace(...a) } }));
 
 let latest: SessionApi;
+let latestApi: Api;
+function latestApiRef(a: Api) {
+  latestApi = a;
+}
 function Probe() {
   const current = useSession();
+  latestApiRef(useApi());
   useEffect(() => {
     latest = current;
   });
@@ -130,5 +137,63 @@ describe("SessionProvider", () => {
       await latest.start();
     });
     await screen.findByText("ready:fresh-token:dog-1:live");
+  });
+
+  test("a late 401 sent with an old token does not end a fresh session", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => problemResponse(401, "session-expired"),
+      "POST /api/v1/sessions": sessionRoute,
+    });
+    const gated = (async (...a: Parameters<typeof fetch>) => {
+      const req = a[0] as Request;
+      if (req.method === "GET") await gate;
+      return fake.fetch(...a);
+    }) as typeof fetch;
+    await AsyncStorage.clear();
+    await render(
+      <SessionProvider
+        baseUrl="http://api.test"
+        fetch={gated}
+        initialSession={{ ...fixtureSession, token: "old-token" }}
+      >
+        <Probe />
+      </SessionProvider>,
+    );
+    await screen.findByText(/^ready:old-token/);
+    const pending = latestApi.GET("/api/v1/dogs");
+    await act(async () => {
+      await latest.start();
+    });
+    await screen.findByText("ready:fresh-token:dog-1:live");
+    release();
+    await act(async () => {
+      await pending;
+    });
+    expect(screen.getByText("ready:fresh-token:dog-1:live")).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test("start clears stale run keys", async () => {
+    await AsyncStorage.setItem("run:old", "{}");
+    await mount({ "POST /api/v1/sessions": sessionRoute });
+    await screen.findByText(/^ready/);
+    await act(async () => {
+      await latest.start();
+    });
+    expect(await AsyncStorage.getItem("run:old")).toBeNull();
+  });
+
+  test("a storage failure while ending does not escape", async () => {
+    await mount();
+    await screen.findByText(/^ready/);
+    jest.spyOn(AsyncStorage, "getAllKeys").mockRejectedValueOnce(new Error("disk"));
+    await act(async () => {
+      latest.end("expired");
+    });
+    await screen.findByText(/expired$/);
   });
 });
