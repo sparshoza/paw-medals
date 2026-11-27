@@ -131,13 +131,16 @@ export default function ReviewDesk() {
   // Stable mutable sets (held in state, not refs, so handlers may close over them during render).
   const [inflight] = useState(() => new Set<string>());
   const [timers] = useState(() => new Set<ReturnType<typeof setTimeout>>());
+  const [life] = useState({ closed: false });
 
   useEffect(() => {
+    life.closed = false;
     return () => {
+      life.closed = true;
       timers.forEach(clearTimeout);
       timers.clear();
     };
-  }, [timers]);
+  }, [timers, life]);
 
   // A conflict message goes once the refreshed list no longer holds the run it was about.
   const heldIds = flagged.data?.map((r) => r.id);
@@ -203,6 +206,8 @@ export default function ReviewDesk() {
       announce("Shipped");
       // Refresh now, so leaving early still refreshes; the row stays until the new list has landed.
       await client.invalidateQueries({ queryKey: qk.fulfilment() });
+      // The screen may have closed during the refetch; a timer made now would escape cleanup.
+      if (life.closed) return;
       const t = setTimeout(() => {
         timers.delete(t);
         setShipped((s) => s.filter((o) => o.id !== order.id));

@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Text } from "react-native";
 import Desk from "../../app/desk";
 import type { components } from "../../src/api/schema";
@@ -175,17 +175,38 @@ describe("Review desk", () => {
     await waitFor(() => expect(screen.queryByText("Only flagged runs can be decided.")).toBeNull());
   });
 
-  test("a shipped row never flips back to Mark as shipped while the refetch is out", async () => {
-    // The list keeps returning the order, as a stale or slow refetch would.
-    const fake = api({ shipped: () => ({ ...order, shipped_at: "2026-11-28T12:00:00Z" }) });
-    await open(fake);
+  test("a shipped row never flips back to Mark as shipped while the refetch is out, past the linger", async () => {
+    const inner = api();
+    let fulfilmentReads = 0;
+    // The second read of the list (the refresh after shipping) is slow: 2.4 s, longer than the linger.
+    const slow = {
+      calls: inner.calls,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname === "/api/v1/admin/fulfilment") {
+          fulfilmentReads += 1;
+          if (fulfilmentReads === 2) await new Promise((r) => setTimeout(r, 2400));
+        }
+        return inner.fetch(input, init);
+      }) as typeof fetch,
+    };
+    await open(slow);
     await fireEvent.press(await screen.findByRole("button", { name: "Mark as shipped" }));
     expect(await screen.findByText("Shipped")).toBeOnTheScreen();
-    // The refresh starts at once, not after the linger.
-    await waitFor(() => expect(gets(fake, "/api/v1/admin/fulfilment")).toBe(2));
-    expect(screen.queryByRole("button", { name: "Mark as shipped" })).toBeNull();
-    expect(screen.getByText("Shipped")).toBeOnTheScreen();
-  });
+    await waitFor(() => expect(fulfilmentReads).toBe(2));
+    const until = Date.now() + 1900; // past SHIPPED_LINGER_MS (1500) with the refetch still out
+    while (Date.now() < until) {
+      expect(screen.queryByRole("button", { name: "Mark as shipped" })).toBeNull();
+      expect(screen.getByText("Shipped")).toBeOnTheScreen();
+      // Timers are faked in this suite, so move the clock and let effects settle.
+      await act(async () => {
+        jest.advanceTimersByTime(100);
+      });
+    }
+    expect(
+      await screen.findByText("Nothing to ship yet. Finishers show up here.", {}, { timeout: 5000 }),
+    ).toBeOnTheScreen();
+  }, 20000);
 
   test("Mark as shipped posts, shows Shipped, then the row leaves", async () => {
     const fake = api();
