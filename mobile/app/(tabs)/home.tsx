@@ -74,6 +74,7 @@ function Stamps({ dog }: { dog: DogOut }) {
 }
 
 function Race({ dog }: { dog: DogOut }) {
+  // GET /races?state=open returns at most one race (the weekly seed keeps one open).
   const races = useRaces("open");
   const runs = useRuns();
   const race = races.data?.[0];

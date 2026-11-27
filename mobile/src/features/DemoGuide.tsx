@@ -18,7 +18,7 @@ function Item({ done, text }: { done: boolean; text: string }) {
     <View
       accessible
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: done, disabled: true }}
+      accessibilityState={{ checked: done }}
       accessibilityLabel={text}
       style={styles.row}
     >

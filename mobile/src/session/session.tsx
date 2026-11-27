@@ -23,7 +23,8 @@ export type SessionApi = {
   end(reason?: "expired"): void;
   endedReason: "expired" | null;
   activeDogId: string | null;
-  setActiveDogId(id: string): void;
+  /** A null clears the stored choice (no dogs left). */
+  setActiveDogId(id: string | null): void;
 };
 
 type Props = {
@@ -133,9 +134,9 @@ export function SessionProvider({
     return next;
   }, [api]);
 
-  const setActiveDogId = useCallback((id: string) => {
+  const setActiveDogId = useCallback((id: string | null) => {
     setActiveDog(id);
-    void setJSON("activeDog", id);
+    void (id === null ? removeKey("activeDog") : setJSON("activeDog", id));
   }, []);
 
   const value = useMemo<SessionApi>(

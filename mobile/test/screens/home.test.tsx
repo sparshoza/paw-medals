@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Text } from "react-native";
 import Home from "../../app/(tabs)/home";
 import { DogChip } from "../../src/features/DogChip";
+import { RaceCard } from "../../src/features/RaceCard";
 import { greeting } from "../../src/domain/copy";
 import type { components } from "../../src/api/schema";
 import { fakeApi } from "../fakeApi";
@@ -229,5 +230,31 @@ describe("Home tab", () => {
     await open();
     await fireEvent.press(await screen.findByRole("button", { name: "Add a walk by hand" }));
     expect(await screen.findByText("New walk page")).toBeOnTheScreen();
+  });
+  test("a stale stored active dog falls back to the first dog and is repaired in storage", async () => {
+    await AsyncStorage.setItem("activeDog", JSON.stringify("gone-dog"));
+    await open(api(), "gone-dog");
+    expect(await screen.findByRole("button", { name: /Biscuit.*Switch dog/ })).toBeOnTheScreen();
+    await waitFor(async () =>
+      expect(JSON.parse((await AsyncStorage.getItem("activeDog")) ?? "null")).toBe(biscuit.id),
+    );
+  });
+});
+
+describe("RaceCard", () => {
+  const renderCard = (dog: typeof biscuit) =>
+    renderScreen(
+      { ...routes, "(tabs)/home": () => <RaceCard race={openRace} dog={dog} onAction={() => {}} /> },
+      { initialUrl: "/home", api: fakeApi({}), session: live },
+    );
+
+  test("shows the division line", async () => {
+    await renderCard(biscuit);
+    expect(await screen.findByText("Medium division")).toBeOnTheScreen();
+  });
+
+  test("a senior dog also names the senior board", async () => {
+    await renderCard(pretzel);
+    expect(await screen.findByText("Small division, and the senior board")).toBeOnTheScreen();
   });
 });
