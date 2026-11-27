@@ -1,15 +1,30 @@
 """FastAPI application factory."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
-from paw_medals.problems import ProblemError, problem_error_handler
-from paw_medals.routes import sessions
+from paw_medals.problems import ProblemError, problem, problem_error_handler
+from paw_medals.routes import dogs, sessions
+
+
+def validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
+    """422 as a problem document; never echoes input (a NaN would not even serialize)."""
+    if not isinstance(exc, RequestValidationError):
+        raise exc
+    parts = []
+    for err in exc.errors():
+        where = ".".join(str(p) for p in err["loc"][1:]) or "body"
+        parts.append(f"{where}: {err['msg']}")
+    return problem(422, "validation-error", "Invalid request", "; ".join(parts))
 
 
 def create_app() -> FastAPI:
     application = FastAPI(title="Paw Medals", version="0.1.0")
     application.add_exception_handler(ProblemError, problem_error_handler)
+    application.add_exception_handler(RequestValidationError, validation_error_handler)
     application.include_router(sessions.router, prefix="/api/v1")
+    application.include_router(dogs.router, prefix="/api/v1")
 
     @application.get("/api/v1/health")
     def health() -> dict[str, str]:
