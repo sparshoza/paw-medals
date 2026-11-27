@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isWeb } from "../platform";
 import { Pressable, StyleSheet, View, type PressableStateCallbackType } from "react-native";
 import Animated from "react-native-reanimated";
 import { AppText } from "./AppText";
@@ -83,7 +84,7 @@ export function Button({
       {
         minHeight: height,
         borderRadius: card ? radius.buttonOnCard : radius.button,
-        backgroundColor: state.pressed || hovered ? look.deeper : look.bg,
+        backgroundColor: !inactive && (state.pressed || hovered) ? look.deeper : look.bg,
         borderWidth: look.border ? 1.5 : 0,
         borderColor: look.border,
         opacity: disabled ? 0.5 : 1,
@@ -108,7 +109,11 @@ export function Button({
           onPress={onPress}
           onPressIn={press.onPressIn}
           onPressOut={press.onPressOut}
-          onFocus={() => setFocused(true)}
+          onFocus={(e) => {
+            // Ring for keyboard focus only (web). Pointer focus shows no ring.
+            const target = e.target as unknown as { matches?: (s: string) => boolean };
+            setFocused(isWeb() && (target.matches?.(":focus-visible") ?? true));
+          }}
           onBlur={() => setFocused(false)}
           style={pressableStyle}
         >

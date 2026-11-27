@@ -2,6 +2,7 @@ import { AccessibilityInfo } from "react-native";
 import { isWeb } from "../platform";
 
 let region: HTMLElement | null = null;
+let pending: ReturnType<typeof setTimeout> | null = null;
 
 function webRegion(): HTMLElement | null {
   if (typeof document === "undefined") return null;
@@ -22,12 +23,17 @@ export function announce(message: string): void {
   if (isWeb()) {
     const el = webRegion();
     if (!el) return;
+    if (pending) clearTimeout(pending);
     el.textContent = "";
     // A changed node is what triggers the announcement, so set the text on the next tick.
-    setTimeout(() => {
+    pending = setTimeout(() => {
+      pending = null;
       el.textContent = message;
     }, 30);
     return;
   }
   AccessibilityInfo.announceForAccessibility(message);
 }
+
+// Mount the live region up front: a region created at the moment of speaking is often missed.
+if (isWeb()) webRegion();

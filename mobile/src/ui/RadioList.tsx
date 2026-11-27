@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "./AppText";
+import { surfaceText, useSurface } from "./context";
 import { colour, radius, size, space } from "./tokens";
 
 type Option<T extends string> = {
@@ -21,6 +22,8 @@ type Props<T extends string> = {
 
 /** Single choice. The whole row is the target; arrow keys move the choice on web. */
 export function RadioList<T extends string>({ options, value, onChange, label, groups }: Props<T>) {
+  const { surface } = useSurface();
+  const mutedColour = surfaceText(surface).muted;
   const rows = useRef<({ focus?: () => void } | null)[]>([]);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const selectedIndex = options.findIndex((o) => o.value === value && !o.disabled);
@@ -58,7 +61,7 @@ export function RadioList<T extends string>({ options, value, onChange, label, g
           <Fragment key={option.value}>
             {heading ? (
               <View style={index > 0 ? styles.groupGap : undefined}>
-                <AppText variant="label" role="heading" colour="inkMuted">
+                <AppText variant="label" role="heading" style={{ color: mutedColour }}>
                   {heading.heading}
                 </AppText>
               </View>
@@ -68,7 +71,9 @@ export function RadioList<T extends string>({ options, value, onChange, label, g
                 rows.current[index] = el as unknown as { focus?: () => void } | null;
               }}
               accessibilityRole="radio"
-              accessibilityLabel={option.title}
+              accessibilityLabel={[option.title, option.note, option.disabled ? option.disabledNote : undefined]
+                .filter(Boolean)
+                .join(". ")}
               accessibilityState={{ checked: selected, disabled: option.disabled === true }}
               disabled={option.disabled}
               onPress={() => {
@@ -81,15 +86,14 @@ export function RadioList<T extends string>({ options, value, onChange, label, g
               style={[
                 styles.row,
                 selected && styles.rowSelected,
-                option.disabled && styles.rowDisabled,
-                focusedIndex === index && styles.focus,
+                                focusedIndex === index && styles.focus,
               ]}
             >
-              <View style={[styles.mark, selected && styles.markSelected]}>
+              <View style={[styles.mark, selected && styles.markSelected, option.disabled && styles.dim]}>
                 {selected ? <View style={styles.markDot} /> : null}
               </View>
               <View style={styles.text}>
-                <AppText variant="bodyStrong" colour="navy">
+                <AppText variant="bodyStrong" colour="navy" style={option.disabled ? styles.dim : undefined}>
                   {option.title}
                 </AppText>
                 {option.note ? (
@@ -127,7 +131,7 @@ const styles = StyleSheet.create({
     borderColor: colour.outline,
   },
   rowSelected: { borderColor: colour.cobalt, borderWidth: 2 },
-  rowDisabled: { opacity: 0.5 },
+  dim: { opacity: 0.5 },
   focus: {
     outlineStyle: "solid",
     outlineWidth: size.focusRing,

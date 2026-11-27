@@ -7,6 +7,8 @@ type Props = {
   variant: TypeName;
   colour?: ColourName;
   role?: "heading";
+  /** Heading level, when it differs from the variant default. */
+  level?: 1 | 2 | 3;
   children: ReactNode;
   style?: StyleProp<TextStyle>;
   numberOfLines?: number;
@@ -27,6 +29,7 @@ export function AppText({
   variant,
   colour,
   role,
+  level,
   children,
   style,
   numberOfLines,
@@ -40,7 +43,7 @@ export function AppText({
     <Text
       testID={testID}
       accessibilityRole={role === "heading" ? "header" : undefined}
-      aria-level={role === "heading" ? (LEVEL[variant] ?? 2) : undefined}
+      aria-level={role === "heading" ? (level ?? LEVEL[variant] ?? 2) : undefined}
       accessibilityLabel={accessibilityLabel}
       maxFontSizeMultiplier={capped ? 1.3 : undefined}
       numberOfLines={numberOfLines}

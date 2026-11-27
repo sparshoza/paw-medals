@@ -1,11 +1,16 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { trapTarget } from "./focusTrap";
+import { Screen } from "./Screen";
 import { Button } from "./Button";
 import { ColourCard, useCardText } from "./ColourCard";
 import { RadioList } from "./RadioList";
 import { Sheet } from "./Sheet";
 import { StatusChip } from "./StatusChip";
 import { colour } from "./tokens";
+
+let mockWeb = false;
+jest.mock("../platform", () => ({ isWeb: () => mockWeb }));
 
 describe("Button", () => {
   test("pending shows the pending label and reports disabled", async () => {
@@ -109,5 +114,100 @@ describe("Sheet", () => {
     expect(screen.getByText("Switch dog")).toBeTruthy();
     await fireEvent.press(screen.getByText("Close"));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("RadioList accessibility", () => {
+  const options = [
+    { value: "a", title: "Alpha", note: "first" },
+    { value: "b", title: "Beta", note: "second", disabled: true, disabledNote: "Not yet" },
+  ];
+
+  test("row labels carry the note and the disabled reason", async () => {
+    await render(<RadioList label="Pick" options={options} value="a" onChange={jest.fn()} />);
+    const radios = screen.getAllByRole("radio");
+    expect(radios[0]!.props.accessibilityLabel).toBe("Alpha. first");
+    expect(radios[1]!.props.accessibilityLabel).toBe("Beta. second. Not yet");
+  });
+
+  test("a disabled row dims the title and mark but not the reason", async () => {
+    await render(<RadioList label="Pick" options={options} value="a" onChange={jest.fn()} />);
+    expect(screen.getByText("Beta").props.style.opacity).toBe(0.5);
+    expect(screen.getByText("Not yet").props.style.opacity).toBeUndefined();
+    const row = StyleSheet.flatten(screen.getAllByRole("radio")[1]!.props.style);
+    expect(row.opacity).toBeUndefined();
+  });
+});
+
+describe("Screen", () => {
+  test("the title is the level 1 heading", async () => {
+    await render(
+      <Screen ground="light" title="Pick a challenge">
+        <Text>body</Text>
+      </Screen>,
+    );
+    const h = screen.getByRole("header");
+    expect(h.props["aria-level"]).toBe(1);
+  });
+});
+
+describe("trapTarget", () => {
+  const mk = (n: number) => {
+    const els = Array.from({ length: n }, () => ({ focus: jest.fn() }));
+    return { els, root: { querySelectorAll: () => els } };
+  };
+  test("Tab on the last control wraps to the first", () => {
+    const { els, root } = mk(3);
+    expect(trapTarget(root, els[2], false)).toBe(els[0]);
+    expect(trapTarget(root, els[1], false)).toBeNull();
+  });
+  test("Shift+Tab on the first control wraps to the last", () => {
+    const { els, root } = mk(3);
+    expect(trapTarget(root, els[0], true)).toBe(els[2]);
+    expect(trapTarget(root, els[1], true)).toBeNull();
+  });
+  test("an empty dialog traps nothing", () => {
+    expect(trapTarget({ querySelectorAll: () => [] }, null, false)).toBeNull();
+  });
+});
+
+describe("Sheet on web", () => {
+  const g = globalThis as unknown as { document?: unknown };
+  const original = g.document;
+  beforeEach(() => {
+    mockWeb = true;
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    mockWeb = false;
+    jest.useRealTimers();
+    g.document = original;
+  });
+
+  test("is a modal dialog, takes focus on open and gives it back on close", async () => {
+    const trigger = { focus: jest.fn() };
+    g.document = { activeElement: trigger };
+    const focusSpy = jest.spyOn(View.prototype as unknown as { focus: () => void }, "focus");
+    const { rerender } = await render(
+      <Sheet open={false} onClose={jest.fn()} title="Switch dog">
+        <Text>body</Text>
+      </Sheet>,
+    );
+    await rerender(
+      <Sheet open onClose={jest.fn()} title="Switch dog">
+        <Text>body</Text>
+      </Sheet>,
+    );
+    const dialog = screen.getByLabelText("Switch dog", { exact: true });
+    expect(dialog.props["aria-modal"]).toBe(true);
+    await jest.runOnlyPendingTimersAsync();
+    expect(focusSpy).toHaveBeenCalled();
+    await rerender(
+      <Sheet open={false} onClose={jest.fn()} title="Switch dog">
+        <Text>body</Text>
+      </Sheet>,
+    );
+    expect(trigger.focus).toHaveBeenCalled();
+    focusSpy.mockRestore();
   });
 });

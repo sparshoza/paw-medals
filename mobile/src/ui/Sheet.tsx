@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -11,6 +11,7 @@ import { isWeb } from "../platform";
 import { AppText } from "./AppText";
 import { Button } from "./Button";
 import { SurfaceProvider } from "./context";
+import { trapTarget, type FocusableLike } from "./focusTrap";
 import { colour, motion, radius, space } from "./tokens";
 
 type Props = { open: boolean; onClose(): void; title: string; children: ReactNode };
@@ -28,9 +29,40 @@ export function Sheet({ open, onClose, title, children }: Props) {
   const [leaving, setLeaving] = useState(false);
   const progress = useSharedValue(0);
 
+  // The element that opened the sheet, so focus can go back to it on close (web).
+  const [trigger, setTrigger] = useState<FocusableLike | null>(null);
+  const dialogRef = useRef<FocusableLike | null>(null);
+  const titleRef = useRef<FocusableLike | null>(null);
+
   if (open !== prevOpen) {
     setPrevOpen(open);
     setLeaving(!open);
+    if (web && open && typeof document !== "undefined") {
+      setTrigger(document.activeElement as FocusableLike | null);
+    }
+  }
+
+  useEffect(() => {
+    if (!web) return;
+    if (open) {
+      const t = setTimeout(() => titleRef.current?.focus?.(), 0);
+      return () => clearTimeout(t);
+    }
+    trigger?.focus?.();
+  }, [open, web, trigger]);
+
+  function onKeyDown(e: { nativeEvent?: { key?: string; shiftKey?: boolean }; key?: string; shiftKey?: boolean; preventDefault?: () => void }) {
+    const key = e.nativeEvent?.key ?? e.key;
+    if (key !== "Tab" || !dialogRef.current || typeof document === "undefined") return;
+    const target = trapTarget(
+      dialogRef.current,
+      document.activeElement,
+      (e.nativeEvent?.shiftKey ?? e.shiftKey) === true,
+    );
+    if (target) {
+      e.preventDefault?.();
+      target.focus?.();
+    }
   }
 
   useEffect(() => {
@@ -58,7 +90,13 @@ export function Sheet({ open, onClose, title, children }: Props) {
   const body = (
     <SurfaceProvider surface="white" card>
       <View style={styles.header}>
-        <View style={styles.title}>
+        <View
+          style={styles.title}
+          ref={(el) => {
+            titleRef.current = el as unknown as FocusableLike | null;
+          }}
+          tabIndex={-1}
+        >
           <AppText variant="h3" role="heading">
             {title}
           </AppText>
@@ -89,9 +127,14 @@ export function Sheet({ open, onClose, title, children }: Props) {
         />
         {web ? (
           <Animated.View
+            ref={(el: unknown) => {
+              dialogRef.current = el as FocusableLike | null;
+            }}
             accessibilityViewIsModal
             role="dialog"
+            aria-modal
             aria-label={title}
+            onKeyDown={onKeyDown}
             style={[styles.panel, styles.panelWeb, panelStyle]}
           >
             {body}

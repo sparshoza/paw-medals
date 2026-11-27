@@ -20,7 +20,7 @@ export function Screen({ ground, title, bottom, scroll = true, children }: Props
   const content = (
     <>
       {title ? (
-        <AppText variant="h2" role="heading" style={styles.title}>
+        <AppText variant="h2" role="heading" level={1} style={styles.title}>
           {title}
         </AppText>
       ) : null}
