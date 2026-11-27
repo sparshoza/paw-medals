@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api/client";
 import { problemMessage } from "../api/messages";
-import { haversineM, reanchor, type GeoPoint } from "../domain/geo";
+import { haversineM, reanchor, trackDistanceM as pathM, type GeoPoint } from "../domain/geo";
 import { heartbeat, keepFix, shouldFlush, SIGNAL_LOST_MS, startedAtMs, type Fix } from "./gps";
 import { watchFixes } from "./location";
 import { MAX_BATCH, PointQueue, postPoints, retryDelayMs, sendOutcome } from "./queue";
@@ -86,8 +86,7 @@ class GpsEngine {
     this.lastPointAt = this.lastKept?.t ?? now;
     this.lastRealFixAt = now;
     this.lastFlushAt = now;
-    this.distanceM = 0;
-    for (let i = 1; i < this.kept.length; i++) this.distanceM += haversineM(this.kept[i - 1]!, this.kept[i]!);
+    this.distanceM = pathM(this.kept);
   }
 
   snapshot(): Snapshot {
@@ -248,6 +247,7 @@ class GpsEngine {
       const startIso = new Date(this.startMs).toISOString();
       this.queue.dropBefore(startIso);
       this.kept = this.kept.filter((p) => Date.parse(p.t) >= this.startMs);
+      this.distanceM = pathM(this.kept);
       this.persist();
       void this.flush();
       return;
@@ -296,14 +296,12 @@ export function useGpsRun(opts: { runId: string; state: RunState; api: Api; demo
   const engineRef = useRef<GpsEngine | null>(null);
   const [snap, setSnap] = useState<Snapshot>(() => {
     const kept = opts.state.points.slice();
-    let distanceM = 0;
-    for (let i = 1; i < kept.length; i++) distanceM += haversineM(kept[i - 1]!, kept[i]!);
     return {
       kept,
       acceptedTotal: opts.state.sentCount,
       queued: opts.state.queued.length,
       elapsedS: 0,
-      distanceM,
+      distanceM: pathM(kept),
       signalLost: false,
       status: "tracking",
       message: null,

@@ -47,7 +47,7 @@ function server(handler: Handler = (pts) => ({ accepted: pts.length })) {
   });
   const posts = () => fake.calls.filter((c: FakeCall) => c.path === POINTS);
   const sent = (i: number) => (posts()[i]!.body as { points: GeoPoint[] }).points;
-  return { api, posts, sent, times };
+  return { api, posts, sent, times, fetch: fake.fetch };
 }
 
 async function advance(ms: number) {
@@ -119,6 +119,59 @@ describe("useReplayRun", () => {
     expect(result.current.status).toBe("done");
     expect(result.current.acceptedTotal).toBe(507);
     expect(result.current.trackElapsedS).toBe(2024);
+  });
+
+  test("skipToFinish during backoff sends the rest in one request when the retry fires", async () => {
+    const s = server((pts, n) => (n === 2 ? problemResponse(503, "unavailable") : { accepted: pts.length }));
+    const { result } = await start(s.api);
+    await advance(2500);
+    expect(s.posts()).toHaveLength(2);
+    await act(async () => result.current.skipToFinish());
+    await advance(1999);
+    expect(s.posts()).toHaveLength(2);
+    await advance(1);
+    expect(s.posts()).toHaveLength(3);
+    expect(s.sent(2)).toHaveLength(457);
+    expect(s.sent(2)[0]).toEqual(REBASED[50]);
+    await advance(3000);
+    expect(result.current.status).toBe("done");
+  });
+
+  test("skipToFinish while a batch is in flight sends the rest straight after it", async () => {
+    const s = server();
+    let release: () => void = () => {};
+    let held = false;
+    // Hold the second request open until the test lets it through.
+    const api = createApi({
+      baseUrl: "http://api.test",
+      getToken: () => "tok",
+      onSessionEnded: () => {},
+      fetch: async (input, init) => {
+        if (s.posts().length === 1 && !held) {
+          held = true;
+          await new Promise<void>((r) => {
+            release = r;
+          });
+        }
+        return s.fetch(input, init);
+      },
+    });
+    const { result } = await start(api);
+    await advance(2500);
+    expect(held).toBe(true);
+    expect(s.posts()).toHaveLength(1);
+    await act(async () => result.current.skipToFinish());
+    await act(async () => {
+      release();
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    await advance(0);
+    expect(s.posts()).toHaveLength(3);
+    expect(s.sent(1)).toHaveLength(50);
+    expect(s.sent(2)).toHaveLength(407);
+    expect(s.sent(2)[0]).toEqual(REBASED[100]);
+    await advance(3000);
+    expect(result.current.status).toBe("done");
   });
 
   test("resumes from the stored sentCount with the same timestamps (Review Focus 3)", async () => {

@@ -187,6 +187,17 @@ describe("useGpsRun", () => {
     expect((await loadRun("r1"))?.queued).toEqual([]);
   });
 
+  test("a restored run keeps its stored anchor even when it is not the first kept point", async () => {
+    // The anchor was set from an early fix that was later dropped as before the start.
+    const storedAnchor = { lat: RAW.lat - 0.001, lon: RAW.lon + 0.002 };
+    const pts = [0, 3, 6].map((s) => asPoint(fix(s)));
+    jest.setSystemTime(START + 7000);
+    const s = server();
+    await start(s.api, { ...baseState, points: pts, queued: pts, anchor: storedAnchor }, true);
+    expect(s.sent(0)).toEqual(reanchor(pts, storedAnchor));
+    expect(s.sent(0)).not.toEqual(reanchor(pts, RAW));
+  });
+
   test("a restored run without a stored anchor anchors to its first kept point", async () => {
     const pts = [0, 3, 6].map((s) => asPoint(fix(s)));
     jest.setSystemTime(START + 7000);
@@ -207,6 +218,8 @@ describe("useGpsRun", () => {
     const { result } = await start(s.api, { ...baseState, points: [...early, ...late], queued: [...early, ...late] });
     expect(s.posts()).toHaveLength(2);
     expect(s.sent(1)).toEqual(late);
+    expect(result.current.kept).toEqual(late);
+    expect(result.current.distanceM).toBeCloseTo(trackDistanceM(late), 6);
     expect(result.current.status).toBe("tracking");
     expect(result.current.acceptedTotal).toBe(3);
   });
@@ -330,6 +343,26 @@ describe("useGpsRun", () => {
     expect(unwatch).toHaveBeenCalled();
     expect(s.posts()).toHaveLength(1);
     expect(s.sent(0)).toHaveLength(5);
+    expect(result.current.status).toBe("stopped");
+    expect(result.current.queued).toBe(0);
+  });
+
+  test("stop during backoff resolves stopped once the retry gets through", async () => {
+    const s = server((pts, n) => (n === 1 ? problemResponse(503, "unavailable") : { accepted: pts.length }));
+    const { result } = await start(s.api);
+    for (let i = 0; i < 20; i++) await send(fix(i * 3));
+    expect(s.posts()).toHaveLength(1);
+    let stopped = false;
+    await act(async () => {
+      void result.current.stop().then(() => {
+        stopped = true;
+      });
+    });
+    expect(unwatch).toHaveBeenCalled();
+    expect(stopped).toBe(false);
+    await advance(2000);
+    expect(s.posts()).toHaveLength(2);
+    expect(stopped).toBe(true);
     expect(result.current.status).toBe("stopped");
     expect(result.current.queued).toBe(0);
   });
