@@ -19,6 +19,8 @@ type Props = {
   onPress(): void;
   /** 56 px tall. Primary defaults to tall; the others are 48. */
   tall?: boolean;
+  /** A text button in a list of links sits on the gutter instead of centred in the row. */
+  align?: "center" | "start";
 };
 
 type Look = { bg: string; fg: string; deeper: string; border?: string; underline?: boolean };
@@ -77,6 +79,7 @@ export function Button({
   disabledReason,
   onPress,
   tall,
+  align = "center",
 }: Props) {
   const { surface, card } = useSurface();
   const press = usePressFeedback();
@@ -91,6 +94,7 @@ export function Button({
     const hovered = (state as { hovered?: boolean }).hovered === true;
     return [
       styles.base,
+      align === "start" && styles.start,
       {
         minHeight: height,
         borderRadius: card ? radius.buttonOnCard : radius.button,
@@ -153,5 +157,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s20,
     paddingVertical: space.s8,
   },
+  start: { alignItems: "flex-start", paddingHorizontal: 0, alignSelf: "flex-start" },
   reason: { marginTop: space.s8 },
 });

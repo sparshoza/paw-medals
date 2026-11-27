@@ -3,12 +3,23 @@ import { colour } from "../ui/tokens";
 import { PawGlyph } from "./PawPrints";
 import { MedalGlyph } from "./MedalStamp";
 
-type Props = { earned: number; total: number; finished: boolean; size: "card" | "large" };
+type Props = {
+  earned: number;
+  total: number;
+  finished: boolean;
+  size: "card" | "large";
+  /** The card it sits on. On cobalt the route is yellow and the rings white, drawn on the card itself. */
+  ground?: "marigold" | "cobalt";
+};
 
 const VIEW = { card: { w: 314, h: 96 }, large: { w: 342, h: 130 } } as const;
 
 /** A fixed dotted wave with one stamp per 10 miles and the medal at the end. */
-export function StampRoute({ earned, total, finished, size }: Props) {
+export function StampRoute({ earned, total, finished, size, ground = "marigold" }: Props) {
+  const onCobalt = ground === "cobalt";
+  // Yellow on cobalt is 4.0:1, allowed for graphics; the empty rings keep a white edge.
+  const ink = onCobalt ? colour.yellow : colour.navy;
+  const ring = onCobalt ? { fill: colour.cobaltDeep, stroke: colour.white } : { fill: colour.stampEmpty, stroke: colour.navy };
   const { w, h } = VIEW[size];
   const left = 20;
   const right = w - 36;
@@ -32,17 +43,17 @@ export function StampRoute({ earned, total, finished, size }: Props) {
       accessibilityRole="image"
       accessibilityLabel={label}
     >
-      <Path d={d} fill="none" stroke={colour.navy} strokeWidth={3} strokeDasharray="2 8" strokeLinecap="round" />
+      <Path d={d} fill="none" stroke={ink} strokeWidth={3} strokeDasharray="2 8" strokeLinecap="round" />
       {stamps.map((s) =>
         s.i < earned ? (
           <G key={s.i} testID="stamp-earned" transform={`translate(${s.x} ${s.y})`}>
-            <Circle r={9} fill={colour.navy} />
+            <Circle r={9} fill={onCobalt ? colour.white : colour.navy} />
             <G transform="translate(-6 -6) scale(0.5)">
-              <PawGlyph fill={colour.marigold} />
+              <PawGlyph fill={onCobalt ? colour.cobalt : colour.marigold} />
             </G>
           </G>
         ) : (
-          <Circle key={s.i} testID="stamp-empty" cx={s.x} cy={s.y} r={8} fill={colour.stampEmpty} stroke={colour.navy} strokeWidth={2} />
+          <Circle key={s.i} testID="stamp-empty" cx={s.x} cy={s.y} r={8} fill={ring.fill} stroke={ring.stroke} strokeWidth={2} />
         ),
       )}
       <G transform={`translate(${end.x} ${end.y})`}>

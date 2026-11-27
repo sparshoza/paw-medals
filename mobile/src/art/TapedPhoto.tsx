@@ -21,11 +21,12 @@ function Tape({ style }: { style: object }) {
 /** Pure white instant-photo frame held on with yellow tape. Square corners, no shadow. */
 export function TapedPhoto({ rotation = -2, caption, tapes = 1, children }: Props) {
   return (
-    <View style={[styles.frame, { transform: [{ rotate: `${rotation}deg` }] }]}>
+    <View style={[styles.frame, caption ? styles.captioned : null, { transform: [{ rotate: `${rotation}deg` }] }]}>
       {children}
+      {/* Handwriting is never truncated: a long caption wraps and the bottom margin grows. */}
       {caption ? (
         <View style={styles.caption}>
-          <AppText variant="caption" colour="navy" numberOfLines={1}>
+          <AppText variant="caption" colour="navy" style={styles.captionText}>
             {caption}
           </AppText>
         </View>
@@ -44,7 +45,9 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     borderRadius: 0,
   },
-  caption: { position: "absolute", left: 11, right: 11, bottom: 6, height: 30, justifyContent: "center" },
+  captioned: { paddingBottom: 6 },
+  caption: { minHeight: 34, justifyContent: "center", paddingTop: 4 },
+  captionText: { fontSize: 22, lineHeight: 26, textAlign: "center" },
   tape: {
     position: "absolute",
     width: 84,

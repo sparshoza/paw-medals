@@ -16,7 +16,7 @@ import { Button } from "../../src/ui/Button";
 import { ColourCard } from "../../src/ui/ColourCard";
 import { focusColour, useSurface } from "../../src/ui/context";
 import { InlineNotice } from "../../src/ui/InlineNotice";
-import { Medal } from "../../src/ui/icons";
+import { Medal, Rosette } from "../../src/ui/icons";
 import { PlaceholderBlock } from "../../src/ui/PlaceholderBlock";
 import { QueryState } from "../../src/ui/QueryState";
 import { ROUTE_TITLES } from "../../src/ui/routeTitles";
@@ -62,7 +62,7 @@ function RowLink({ label, onPress }: { label: string; onPress(): void }) {
   );
 }
 
-type BadgeLine = { key: string; text: string };
+type BadgeLine = { key: string; text: string; rosette: boolean };
 
 function badgeLines(dog: DogOut, runs: Run[], entries: Map<string, Entry[]>): BadgeLine[] {
   const found: { run: Run; badge: string }[] = [];
@@ -76,12 +76,17 @@ function badgeLines(dog: DogOut, runs: Run[], entries: Map<string, Entry[]>): Ba
     const sentence = badgeSentence(badge, dog.breed);
     // The race title tells repeated badges apart; a single best-in-breed needs none.
     const plain = badge === "best-in-breed" && bestCount === 1;
-    return { key: `${run.id}-${badge}`, text: plain ? sentence : `${sentence}, ${run.race_title}` };
+    return {
+      key: `${run.id}-${badge}`,
+      text: plain ? sentence : `${sentence}, ${run.race_title}`,
+      rosette: badge === "best-in-breed",
+    };
   });
 }
 
 function DogCard({
   dog,
+  index,
   active,
   badges,
   boardsReady,
@@ -90,6 +95,7 @@ function DogCard({
   onMakeActive,
 }: {
   dog: DogOut;
+  index: number;
   active: boolean;
   badges: BadgeLine[];
   boardsReady: boolean;
@@ -104,7 +110,11 @@ function DogCard({
       <View style={styles.stack}>
         <View style={styles.head}>
           <View style={styles.art}>
-            <DogIllustration division={dog.division as Division} size={72} ground="cobalt" />
+            <DogIllustration
+              division={dog.division as Division}
+              size={72}
+              ground={index % 2 === 0 ? "cobalt" : "marigold"}
+            />
           </View>
           <View style={styles.headText}>
             <AppText variant="h3" role="heading" level={2}>
@@ -146,9 +156,9 @@ function DogCard({
             Badges
           </AppText>
           {badges.length > 0 ? (
-            badges.map(({ key, text }) => (
+            badges.map(({ key, text, rosette }) => (
               <View key={key} style={styles.badge}>
-                <Medal size={22} colour={colour.navy} />
+                {rosette ? <Rosette size={22} colour={colour.navy} /> : <Medal size={22} colour={colour.navy} />}
                 <View style={styles.flex}>
                   <AppText variant="body">{text}</AppText>
                 </View>
@@ -224,10 +234,11 @@ function Dogs({ dogs, runs, enrollments }: { dogs: DogOut[]; runs: Run[]; enroll
           {problemMessage(asProblem(failed.error))}
         </InlineNotice>
       ) : null}
-      {dogs.map((dog) => (
+      {dogs.map((dog, index) => (
         <DogCard
           key={dog.id}
           dog={dog}
+          index={index}
           active={dog.id === active?.id}
           badges={badgeLines(dog, runs, entries)}
           boardsReady={ready && !failed}
@@ -255,8 +266,10 @@ export default function DogTab() {
       </QueryState>
       <View style={styles.footer}>
         <Button kind="secondary" label="Add another dog" onPress={() => router.push("/dogs/new")} />
-        <Button kind="text" label="About this demo" onPress={() => router.push("/about")} />
-        <Button kind="text" label="Review desk" onPress={() => router.push("/desk")} />
+        <View style={styles.links}>
+          <Button kind="text" align="start" label="About this demo" onPress={() => router.push("/about")} />
+          <Button kind="text" align="start" label="Review desk" onPress={() => router.push("/desk")} />
+        </View>
       </View>
     </Screen>
   );
@@ -278,7 +291,9 @@ const styles = StyleSheet.create({
   badge: { flexDirection: "row", gap: space.s8, alignItems: "flex-start" },
   flex: { flex: 1 },
   actions: { gap: space.s8 },
-  footer: { gap: space.s8, alignItems: "flex-start" },
+  // Full-width button like every other one; the links sit on the gutter, not indented.
+  footer: { gap: space.s14 },
+  links: { gap: space.s8 },
   link: { minHeight: 44, justifyContent: "center" },
   underline: { textDecorationLine: "underline" },
 });

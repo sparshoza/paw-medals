@@ -9,6 +9,8 @@ import { PawPrints } from "./PawPrints";
 import { RouteTrace } from "./RouteTrace";
 import { StampRoute } from "./StampRoute";
 import { TapedPhoto } from "./TapedPhoto";
+import { colour } from "../ui/tokens";
+import { ownerProp } from "../../test/webProps";
 
 const points = good5k.points as GeoPoint[];
 
@@ -20,6 +22,16 @@ describe("StampRoute", () => {
     expect(
       screen.getByLabelText("Route with paw stamps every 10 miles: 6 stamped, 4 to go, medal at the end"),
     ).toBeTruthy();
+  });
+
+  test("on a cobalt card the route is drawn straight on the card in yellow and white", async () => {
+    await render(<StampRoute earned={0} total={5} finished={false} size="card" ground="cobalt" />);
+    const empty = screen.getAllByTestId("stamp-empty", { includeHiddenElements: true });
+    expect(empty).toHaveLength(5);
+    for (const e of empty) {
+      expect(ownerProp(e, "fill")).toBe(colour.cobaltDeep);
+      expect(ownerProp(e, "stroke")).toBe(colour.white);
+    }
   });
 
   test("a finished route fills the medal", async () => {
@@ -89,6 +101,15 @@ describe("decorative art", () => {
     for (const t of tapes) expect(t.props.accessibilityElementsHidden).toBe(true);
     expect(screen.getByText("photo")).toBeTruthy();
     expect(screen.getByText("Biscuit")).toBeTruthy();
+  });
+
+  test("a TapedPhoto caption is never cut short: it wraps instead", async () => {
+    await render(
+      <TapedPhoto caption="Biscuit, 100 miles!">
+        <Text>photo</Text>
+      </TapedPhoto>,
+    );
+    expect(screen.getByText("Biscuit, 100 miles!").props.numberOfLines).toBeUndefined();
   });
 
   test("DogIllustration and MedalStamp render", async () => {

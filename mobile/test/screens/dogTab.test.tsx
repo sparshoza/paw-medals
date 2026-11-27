@@ -96,6 +96,9 @@ describe("Dog tab", () => {
     ).toBeOnTheScreen();
     expect(screen.getByText("Best in breed: Dachshund")).toBeOnTheScreen();
     expect(fake.calls.filter((c) => c.path.endsWith("/leaderboard"))).toHaveLength(1);
+    // A podium is a medal and best in breed a rosette, as on the leaderboard rows.
+    expect(screen.getAllByTestId("icon-medal", { includeHiddenElements: true })).toHaveLength(1);
+    expect(screen.getAllByTestId("icon-rosette", { includeHiddenElements: true })).toHaveLength(1);
   });
 
   test("a best in breed badge in two races names the race on each line", async () => {

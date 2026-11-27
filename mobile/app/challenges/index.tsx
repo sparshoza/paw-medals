@@ -12,12 +12,11 @@ import { useApi } from "../../src/session/session";
 import { AppText } from "../../src/ui/AppText";
 import { Button } from "../../src/ui/Button";
 import { ColourCard } from "../../src/ui/ColourCard";
-import { SurfaceProvider } from "../../src/ui/context";
 import { InlineNotice } from "../../src/ui/InlineNotice";
 import { PlaceholderBlock } from "../../src/ui/PlaceholderBlock";
 import { QueryState } from "../../src/ui/QueryState";
 import { Screen } from "../../src/ui/Screen";
-import { colour, radius, space } from "../../src/ui/tokens";
+import { space } from "../../src/ui/tokens";
 
 type Challenge = components["schemas"]["ChallengeOut"];
 type DogOut = components["schemas"]["DogOut"];
@@ -51,16 +50,8 @@ function ChallengeCard({
         <AppText variant="h3" role="heading">
           {challenge.title}
         </AppText>
-        {/* The route is drawn in navy, so on cobalt it sits on a flat light panel. */}
-        {hundred ? (
-          <StampRoute earned={0} total={stamps} finished={false} size="card" />
-        ) : (
-          <SurfaceProvider surface="light">
-            <View style={styles.panel}>
-              <StampRoute earned={0} total={stamps} finished={false} size="card" />
-            </View>
-          </SurfaceProvider>
-        )}
+        {/* Drawn straight on the card: no inset panel (no card inside a card). */}
+        <StampRoute earned={0} total={stamps} finished={false} size="card" ground={hundred ? "marigold" : "cobalt"} />
         <AppText variant="body">{BOX}</AppText>
         {existing ? (
           <>
@@ -176,5 +167,4 @@ export default function Challenges() {
 
 const styles = StyleSheet.create({
   stack: { gap: space.s12 },
-  panel: { backgroundColor: colour.light, borderRadius: radius.buttonOnCard, padding: space.s8 },
 });

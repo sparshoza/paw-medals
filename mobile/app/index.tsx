@@ -122,7 +122,8 @@ export default function Landing() {
           </Svg>
         ) : null}
       </View>
-      <AppText variant="h1" role="heading" level={2}>
+      {/* Below 360 px the h1 size sets the line in four lines and pushes the button down. */}
+      <AppText variant={width < 360 ? "h2" : "h1"} role="heading" level={2}>
         Walk it together, frame it forever
       </AppText>
       <AppText variant="body" colour="onCobaltSoft" style={styles.pitch}>
