@@ -84,6 +84,17 @@ afterEach(() => {
 });
 
 describe("Stamp card detail", () => {
+  test("two taps in one frame post one run of walks", async () => {
+    jest.useFakeTimers({ now: NOW, doNotFake: [...KEEP_REAL] });
+    const fake = personaApi();
+    await open(fake);
+    const button = await screen.findByRole("button", { name: "Log the rest of the walks" });
+    await Promise.all([fireEvent.press(button), fireEvent.press(button)]);
+    await screen.findByText("Biscuit did it. One photo to finish.");
+    expect(fake.calls.filter((c) => c.method === "POST")).toHaveLength(6);
+    await waitFor(() => expect(screen.queryByLabelText("Log the rest of the walks")).toBeNull());
+  });
+
   test("shows the card, the daily rule and no walk list", async () => {
     await open(personaApi());
     expect(await screen.findByText("62.4")).toBeOnTheScreen();
@@ -198,16 +209,5 @@ describe("Stamp card detail", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Log the rest of the walks" }));
     expect(await screen.findByText(/Added walks\. 29\.6 miles still to go\./)).toBeOnTheScreen();
     expect(screen.getByLabelText("Log the rest of the walks")).toBeEnabled();
-  });
-
-  test("two taps in one frame post one run of walks", async () => {
-    jest.useFakeTimers({ now: NOW, doNotFake: [...KEEP_REAL] });
-    const fake = personaApi();
-    await open(fake);
-    const button = await screen.findByRole("button", { name: "Log the rest of the walks" });
-    await Promise.all([fireEvent.press(button), fireEvent.press(button)]);
-    await screen.findByText("Biscuit did it. One photo to finish.");
-    expect(fake.calls.filter((c) => c.method === "POST")).toHaveLength(6);
-    await waitFor(() => expect(screen.queryByLabelText("Log the rest of the walks")).toBeNull());
   });
 });

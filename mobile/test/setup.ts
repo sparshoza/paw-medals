@@ -1,3 +1,4 @@
+import { keepActsNested as mockKeepActsNested } from "./actOrder";
 import { assertNoUnmatchedCalls } from "./fakeApi";
 
 afterEach(() => {
@@ -64,3 +65,23 @@ jest.mock("expo-image-manipulator", () => ({
 jest.mock("expo-file-system/legacy", () => ({
   deleteAsync: jest.fn().mockResolvedValue(undefined),
 }));
+
+// Every event helper starts its act synchronously, so presses fired together share one frame but
+// settle in reverse order. See actOrder.ts.
+jest.mock("@testing-library/react-native", () => {
+  const actual = jest.requireActual<typeof import("@testing-library/react-native")>(
+    "@testing-library/react-native",
+  );
+  const wrap = <F extends (...args: never[]) => unknown>(fn: F): F =>
+    ((...args: Parameters<F>) => mockKeepActsNested(() => fn(...args))) as F;
+  const fireEvent = wrap(actual.fireEvent) as typeof actual.fireEvent;
+  for (const [name, fn] of Object.entries(actual.fireEvent)) {
+    if (typeof fn === "function") {
+      (fireEvent as unknown as Record<string, unknown>)[name] = wrap(fn as never);
+    }
+  }
+  // Copy descriptors, not values: `screen` is a live getter that spreading would freeze.
+  const { fireEvent: _original, ...descriptors } = Object.getOwnPropertyDescriptors(actual);
+  void _original;
+  return Object.defineProperties({ fireEvent }, descriptors);
+});

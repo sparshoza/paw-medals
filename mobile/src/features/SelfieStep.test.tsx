@@ -72,6 +72,16 @@ beforeEach(() => {
 describe("web demo", () => {
   beforeEach(() => (isWeb as jest.Mock).mockReturnValue(true));
 
+  test("a double tap attaches once", async () => {
+    const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
+    await mount(api);
+    const button = await screen.findByRole("button", { name: "Use a demo photo" });
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+    await screen.findByText("Demo photo attached");
+    expect(api.calls).toHaveLength(1);
+  });
+
   test("shows the fan, attaches a demo photo and continues", async () => {
     const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
     const { onAttached } = await mount(api);
@@ -99,16 +109,6 @@ describe("web demo", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
     await screen.findByText("Demo photo attached");
     expect(api.calls[0]?.body).toEqual({ enrollment_id: "e1" });
-  });
-
-  test("a double tap attaches once", async () => {
-    const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
-    await mount(api);
-    const button = await screen.findByRole("button", { name: "Use a demo photo" });
-    await fireEvent.press(button);
-    await fireEvent.press(button);
-    await screen.findByText("Demo photo attached");
-    expect(api.calls).toHaveLength(1);
   });
 
   test("429 sandbox-limit shows the 20 photo line", async () => {
