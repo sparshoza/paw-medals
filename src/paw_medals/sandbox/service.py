@@ -15,9 +15,12 @@ MAX_SESSIONS_PER_CLIENT_PER_HOUR = 20
 
 # Seed enrollments and walks need a sandbox_id, so they cannot live as NULL-sandbox rows the
 # way the persona dog does. They are a code template applied when a session is created.
-PERSONA_CHALLENGE_SLUG = "miles-50"
-# (days before today, distance in metres)
-PERSONA_WALKS: tuple[tuple[int, int], ...] = ((6, 2400), (4, 3200), (2, 2800), (1, 3600))
+PERSONA_CHALLENGE_SLUG = "miles-100"
+# (days before today, distance in metres): 62.4 miles (100423 m), each day under the 10-mile cap
+PERSONA_WALKS: tuple[tuple[int, int], ...] = (
+    (14, 6800), (13, 7400), (12, 7100), (11, 8200), (10, 6900), (9, 7600), (8, 7300),
+    (7, 6700), (6, 7900), (5, 7000), (4, 7500), (3, 6600), (2, 7223), (1, 6200),
+)  # fmt: skip
 
 
 def hash_client(ip: str, salt: str) -> str:
@@ -65,7 +68,13 @@ def _copy_persona(db: Session, sandbox: Sandbox, now: datetime) -> uuid.UUID | N
         select(Challenge).where(Challenge.slug == PERSONA_CHALLENGE_SLUG)
     ).first()
     if challenge is not None:
-        db.add(Enrollment(sandbox_id=sandbox.id, dog_id=dog.id, challenge_id=challenge.id))
+        # Backdated so the template walks count toward progress.
+        started = now - timedelta(days=max(days for days, _ in PERSONA_WALKS) + 1)
+        db.add(
+            Enrollment(
+                sandbox_id=sandbox.id, dog_id=dog.id, challenge_id=challenge.id, created_at=started
+            )
+        )
     for days_ago, metres in PERSONA_WALKS:
         db.add(
             Walk(

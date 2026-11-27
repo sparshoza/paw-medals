@@ -1,0 +1,182 @@
+"""Selfies: proof of presence for runs and finished challenges, plus canned demo selfies."""
+
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Literal, Self
+
+from fastapi import APIRouter, Depends, UploadFile
+from pydantic import BaseModel, model_validator
+from sqlalchemy.orm import Session
+
+from paw_medals.db import get_db
+from paw_medals.models import Enrollment, Race, Run, Sandbox, Selfie
+from paw_medals.problems import ProblemError
+from paw_medals.races.service import accept_until
+from paw_medals.routes.challenges import _own_enrollment
+from paw_medals.routes.races import own_run_locked
+from paw_medals.sandbox.auth import count_write, current_sandbox, get_now
+from paw_medals.storage.blobs import BlobStore, get_blob_store
+
+router = APIRouter(tags=["selfies"])
+
+MAX_SELFIE_BYTES = 2 * 1024 * 1024
+# content type -> (leading magic bytes, file extension)
+IMAGE_TYPES: dict[str, tuple[bytes, str]] = {
+    "image/png": (b"\x89PNG", "png"),
+    "image/jpeg": (b"\xff\xd8\xff", "jpg"),
+}
+CANNED_DIR = Path(__file__).resolve().parent.parent / "seed" / "selfies"
+
+Kind = Literal["start", "finish"]
+
+
+class SelfieOut(BaseModel):
+    selfie_id: uuid.UUID
+    taken_at: datetime
+
+
+class DemoSelfieIn(BaseModel):
+    run_id: uuid.UUID | None = None
+    enrollment_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> Self:
+        if (self.run_id is None) == (self.enrollment_id is None):
+            raise ValueError("give exactly one of run_id or enrollment_id")
+        return self
+
+
+def _no_session() -> ProblemError:
+    return ProblemError(
+        409,
+        "no-active-session",
+        "No active session",
+        "Selfies can only be added during an open run or an unfinished challenge.",
+    )
+
+
+def _read_image(file: UploadFile) -> tuple[bytes, str, str]:
+    """Return (bytes, content type, extension) or raise 413 / 415."""
+    spec = IMAGE_TYPES.get(file.content_type or "")
+    data = file.file.read(MAX_SELFIE_BYTES + 1)
+    if len(data) > MAX_SELFIE_BYTES:
+        raise ProblemError(413, "too-large", "Image too large", "Selfies can be 2 MB at most.")
+    if spec is None or not data.startswith(spec[0]):
+        raise ProblemError(
+            415, "unsupported-media", "Unsupported image", "Upload a PNG or JPEG image."
+        )
+    return data, file.content_type or "", spec[1]
+
+
+def _open_run(db: Session, sandbox: Sandbox, run_id: uuid.UUID, now: datetime) -> Run:
+    """The caller's run, row-locked, if it is open and `now` is inside its session window."""
+    run = own_run_locked(db, sandbox, run_id)
+    race = db.get(Race, run.race_id)
+    if race is None or run.status != "open":
+        raise _no_session()
+    if not run.started_at <= now <= accept_until(race.window_end):
+        raise _no_session()
+    return run
+
+
+def _open_enrollment(db: Session, sandbox: Sandbox, enrollment_id: uuid.UUID) -> Enrollment:
+    enrollment = _own_enrollment(db, sandbox, enrollment_id)
+    if enrollment.finished_at is not None:
+        raise _no_session()
+    return enrollment
+
+
+def _record(
+    db: Session,
+    sandbox: Sandbox,
+    now: datetime,
+    kind: Kind,
+    storage_key: str,
+    selfie_id: uuid.UUID,
+    run: Run | None,
+    enrollment: Enrollment | None,
+) -> SelfieOut:
+    db.add(
+        Selfie(
+            id=selfie_id,
+            sandbox_id=sandbox.id,
+            run_id=run.id if run else None,
+            enrollment_id=enrollment.id if enrollment else None,
+            kind=kind,
+            storage_key=storage_key,
+            taken_at=now,
+        )
+    )
+    db.flush()
+    return SelfieOut(selfie_id=selfie_id, taken_at=now)
+
+
+@router.post("/runs/{run_id}/selfies", status_code=201)
+def upload_run_selfie(
+    run_id: uuid.UUID,
+    file: UploadFile,
+    kind: Kind,
+    sandbox: Sandbox = Depends(current_sandbox),
+    _: None = Depends(count_write),
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+    blobs: BlobStore = Depends(get_blob_store),
+) -> SelfieOut:
+    data, content_type, ext = _read_image(file)
+    run = _open_run(db, sandbox, run_id, now)
+    selfie_id = uuid.uuid4()
+    key = f"selfies/{sandbox.id}/{selfie_id}.{ext}"
+    out = _record(db, sandbox, now, kind, key, selfie_id, run, None)
+    blobs.put(key, data, content_type)
+    return out
+
+
+@router.post("/enrollments/{enrollment_id}/selfies", status_code=201)
+def upload_enrollment_selfie(
+    enrollment_id: uuid.UUID,
+    file: UploadFile,
+    sandbox: Sandbox = Depends(current_sandbox),
+    _: None = Depends(count_write),
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+    blobs: BlobStore = Depends(get_blob_store),
+) -> SelfieOut:
+    data, content_type, ext = _read_image(file)
+    enrollment = _open_enrollment(db, sandbox, enrollment_id)
+    selfie_id = uuid.uuid4()
+    key = f"selfies/{sandbox.id}/{selfie_id}.{ext}"
+    out = _record(db, sandbox, now, "finish", key, selfie_id, None, enrollment)
+    blobs.put(key, data, content_type)
+    return out
+
+
+@router.post("/demo/selfies", status_code=201)
+def attach_demo_selfie(
+    body: DemoSelfieIn,
+    kind: Kind,
+    sandbox: Sandbox = Depends(current_sandbox),
+    _: None = Depends(count_write),
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+    blobs: BlobStore = Depends(get_blob_store),
+) -> SelfieOut:
+    """Web demo path: attach a canned illustration, never a visitor photo."""
+    run: Run | None = None
+    enrollment: Enrollment | None = None
+    if body.run_id is not None:
+        run = _open_run(db, sandbox, body.run_id, now)
+    elif body.enrollment_id is not None:
+        if kind != "finish":
+            raise ProblemError(
+                422, "validation-error", "Invalid request", "kind: enrollments take finish selfies"
+            )
+        enrollment = _open_enrollment(db, sandbox, body.enrollment_id)
+    images = sorted(CANNED_DIR.glob("*.png"))
+    if not images:  # unreachable: the images ship with the package
+        raise ProblemError(503, "unavailable", "Unavailable", "No canned selfies are installed.")
+    selfie_id = uuid.uuid4()
+    image = images[selfie_id.int % len(images)]
+    key = f"seed/selfies/{image.name}"
+    blobs.put(key, image.read_bytes(), "image/png")
+    return _record(db, sandbox, now, kind, key, selfie_id, run, enrollment)

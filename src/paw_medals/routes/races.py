@@ -47,12 +47,18 @@ def _run_out(run: Run) -> RunOut:
     )
 
 
-def _own_open_run(db: Session, sandbox: Sandbox, run_id: uuid.UUID) -> Run:
+def own_run_locked(db: Session, sandbox: Sandbox, run_id: uuid.UUID) -> Run:
+    """The caller's run, row-locked so writers (points, finish, selfies) serialize."""
     run = db.scalars(
         select(Run).where(Run.id == run_id, Run.sandbox_id == sandbox.id).with_for_update()
     ).first()
     if run is None:
         raise _not_found("run")
+    return run
+
+
+def _own_open_run(db: Session, sandbox: Sandbox, run_id: uuid.UUID) -> Run:
+    run = own_run_locked(db, sandbox, run_id)
     if run.status != "open":
         raise ProblemError(409, "run-closed", "Run closed", "This run has already finished.")
     return run

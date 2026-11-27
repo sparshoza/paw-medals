@@ -19,6 +19,7 @@ from paw_medals.db import get_db, normalize_url
 from paw_medals.main import create_app
 from paw_medals.sandbox.auth import get_now
 from paw_medals.settings import Settings, get_settings
+from paw_medals.storage.blobs import MemoryBlobStore, get_blob_store
 from tests.integration.pg import find_pg_bin, temporary_postgres
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -85,8 +86,14 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-def client(db: Session, settings: Settings) -> Iterator[TestClient]:
+def blobs() -> MemoryBlobStore:
+    return MemoryBlobStore()
+
+
+@pytest.fixture
+def client(db: Session, settings: Settings, blobs: MemoryBlobStore) -> Iterator[TestClient]:
     app = create_app()
+    app.dependency_overrides[get_blob_store] = lambda: blobs
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_now] = lambda: NOW

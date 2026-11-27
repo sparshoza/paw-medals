@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from paw_medals.problems import ProblemError, problem, problem_error_handler
-from paw_medals.routes import challenges, dogs, leaderboards, races, sessions
+from paw_medals.routes import challenges, dogs, leaderboards, races, selfies, sessions
 
 
 def validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
@@ -28,6 +28,7 @@ def create_app() -> FastAPI:
     application.include_router(challenges.router, prefix="/api/v1")
     application.include_router(races.router, prefix="/api/v1")
     application.include_router(leaderboards.router, prefix="/api/v1")
+    application.include_router(selfies.router, prefix="/api/v1")
 
     @application.get("/api/v1/health")
     def health() -> dict[str, str]:
