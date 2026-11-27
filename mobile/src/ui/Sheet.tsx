@@ -53,6 +53,11 @@ export function Sheet({ open, onClose, title, children }: Props) {
 
   function onKeyDown(e: { nativeEvent?: { key?: string; shiftKey?: boolean }; key?: string; shiftKey?: boolean; preventDefault?: () => void }) {
     const key = e.nativeEvent?.key ?? e.key;
+    if (key === "Escape") {
+      e.preventDefault?.();
+      onClose();
+      return;
+    }
     if (key !== "Tab" || !dialogRef.current || typeof document === "undefined") return;
     const target = trapTarget(
       dialogRef.current,

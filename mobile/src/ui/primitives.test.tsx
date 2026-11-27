@@ -210,4 +210,23 @@ describe("Sheet on web", () => {
     expect(trigger.focus).toHaveBeenCalled();
     focusSpy.mockRestore();
   });
+
+  test("Escape closes the dialog and other keys do not", async () => {
+    g.document = { activeElement: null };
+    const onClose = jest.fn();
+    await render(
+      <Sheet open onClose={onClose} title="Switch dog">
+        <Text>body</Text>
+      </Sheet>,
+    );
+    const dialog = screen.getByLabelText("Switch dog", { exact: true });
+    await fireEvent(dialog, "keyDown", { nativeEvent: { key: "a" }, key: "a" });
+    expect(onClose).not.toHaveBeenCalled();
+    await fireEvent(dialog, "keyDown", {
+      nativeEvent: { key: "Escape" },
+      key: "Escape",
+      preventDefault: jest.fn(),
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

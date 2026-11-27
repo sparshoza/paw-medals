@@ -6,14 +6,17 @@ let pending: ReturnType<typeof setTimeout> | null = null;
 
 function webRegion(): HTMLElement | null {
   if (typeof document === "undefined") return null;
-  if (region && document.body.contains(region)) return region;
+  // The module can load before the body exists; the region is then created on first use.
+  const body = document.body as HTMLElement | null;
+  if (!body) return null;
+  if (region && body.contains(region)) return region;
   const el = document.createElement("div");
   el.setAttribute("aria-live", "polite");
   el.setAttribute("aria-atomic", "true");
   el.setAttribute("role", "status");
   el.style.cssText =
     "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0";
-  document.body.appendChild(el);
+  body.appendChild(el);
   region = el;
   return el;
 }

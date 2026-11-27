@@ -1,5 +1,11 @@
-import { Stack } from "expo-router";
+import { config } from "../src/config";
+import { AppProviders } from "../src/session/providers";
+import { AppShell } from "../src/ui/AppShell";
 
 export default function RootLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <AppProviders baseUrl={config.apiUrl}>
+      <AppShell />
+    </AppProviders>
+  );
 }

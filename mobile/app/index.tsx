@@ -1,11 +1,18 @@
-import { Text, View } from "react-native";
+import { problemMessage } from "../src/api/messages";
+import { useSession } from "../src/session/session";
+import { InlineNotice } from "../src/ui/InlineNotice";
+import { Screen } from "../src/ui/Screen";
 
-export default function Index() {
+// The landing page is written in a later task; this keeps the session-ended line visible.
+export default function Landing() {
+  const { endedReason } = useSession();
   return (
-    <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
-      <Text accessibilityRole="header" style={{ fontSize: 28, fontWeight: "700" }}>
-        Paw Medals
-      </Text>
-    </View>
+    <Screen ground="navy" title="Paw Medals">
+      {endedReason === "expired" ? (
+        <InlineNotice kind="info">
+          {problemMessage({ type: "session-expired", title: "", status: 401, detail: "" })}
+        </InlineNotice>
+      ) : null}
+    </Screen>
   );
 }
