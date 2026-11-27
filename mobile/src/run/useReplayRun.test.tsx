@@ -194,11 +194,14 @@ describe("useReplayRun", () => {
     const { result } = await start(s.api);
     await advance(5000);
     expect(s.posts()).toHaveLength(3);
+    expect(result.current.retrying).toBe(true);
+    expect(result.current.pendingCount).toBe(50);
     await advance(1999);
     expect(s.posts()).toHaveLength(3);
     await advance(1);
     expect(s.posts()).toHaveLength(4);
     expect(s.sent(3)).toEqual(s.sent(2));
+    expect(result.current.retrying).toBe(false);
     await advance(40000);
     expect(result.current.status).toBe("done");
     expect(result.current.acceptedTotal).toBe(507);

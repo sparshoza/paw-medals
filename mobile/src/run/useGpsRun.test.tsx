@@ -381,6 +381,7 @@ describe("useGpsRun", () => {
     for (let i = 0; i < 20; i++) await send(fix(i * 3));
     expect(s.posts()).toHaveLength(1);
     expect(result.current.queued).toBe(20);
+    expect(result.current.retrying).toBe(true);
     expect((await loadRun("r1"))?.queued).toHaveLength(20);
     await advance(2000);
     expect(s.posts()).toHaveLength(2);
@@ -389,6 +390,7 @@ describe("useGpsRun", () => {
     await advance(1);
     expect(s.posts()).toHaveLength(3);
     expect(result.current.queued).toBe(0);
+    expect(result.current.retrying).toBe(false);
     expect(result.current.acceptedTotal).toBe(20);
   });
 

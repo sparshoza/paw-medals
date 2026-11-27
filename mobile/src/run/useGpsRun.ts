@@ -24,6 +24,8 @@ type Snapshot = {
   elapsedS: number;
   distanceM: number;
   signalLost: boolean;
+  /** True while a failed batch waits to be sent again. */
+  retrying: boolean;
   status: GpsStatus;
   message: string | null;
 };
@@ -125,6 +127,7 @@ class GpsEngine {
       elapsedS: Math.max(0, Math.floor(elapsedMs / 1000)),
       distanceM: this.distanceM,
       signalLost: this.signalLost,
+      retrying: this.attempt > 0 && this.status === "tracking",
       status: this.status,
       message: this.message,
     };
@@ -371,6 +374,7 @@ export function useGpsRun(opts: {
       elapsedS: 0,
       distanceM: pathM(kept),
       signalLost: false,
+      retrying: false,
       status: "tracking",
       message: null,
     };

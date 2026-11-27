@@ -9,7 +9,16 @@ import { TRACKS } from "./tracks";
 
 export type ReplayStatus = "sending" | "done" | "closed" | "limit" | "ended" | "full" | "error";
 
-type Snapshot = { drawnCount: number; sentCount: number; status: ReplayStatus; message: string | null };
+type Snapshot = {
+  drawnCount: number;
+  sentCount: number;
+  status: ReplayStatus;
+  message: string | null;
+  /** True while a failed batch waits to be sent again. */
+  retrying: boolean;
+  /** Size of the batch being retried; 0 when not retrying. */
+  pendingCount: number;
+};
 
 const DRAW_TICK_MS = 250;
 const DRAW_STEPS = REPLAY_INTERVAL_MS / DRAW_TICK_MS;
@@ -36,6 +45,7 @@ class ReplayEngine {
   private inFlight = false;
   private disposed = false;
   private attempt = 0;
+  private pendingCount = 0;
   private sendTimer: ReturnType<typeof setTimeout> | null = null;
   private drawTimer: ReturnType<typeof setInterval> | null = null;
   private saving: Promise<void> = Promise.resolve();
@@ -53,7 +63,15 @@ class ReplayEngine {
   }
 
   snapshot(): Snapshot {
-    return { drawnCount: this.drawn, sentCount: this.sent, status: this.status, message: this.message };
+    const retrying = this.attempt > 0 && this.status === "sending";
+    return {
+      drawnCount: this.drawn,
+      sentCount: this.sent,
+      status: this.status,
+      message: this.message,
+      retrying,
+      pendingCount: retrying ? this.pendingCount : 0,
+    };
   }
 
   start(): void {
@@ -119,7 +137,9 @@ class ReplayEngine {
     const outcome = sendOutcome(result.problem);
     if (outcome === "retry") {
       this.attempt += 1;
+      this.pendingCount = batch.length;
       this.schedule(retryDelayMs(this.attempt));
+      this.emit();
       return;
     }
     // Every other answer will not change on a resend: stop at once.
@@ -174,6 +194,8 @@ export function useReplayRun(opts: { runId: string; state: RunState; api: Api })
   distanceM: number;
   status: ReplayStatus;
   message: string | null;
+  retrying: boolean;
+  pendingCount: number;
   skipToFinish(): void;
 } {
   const engineRef = useRef<ReplayEngine | null>(null);
@@ -184,7 +206,7 @@ export function useReplayRun(opts: { runId: string; state: RunState; api: Api })
   );
   const [snap, setSnap] = useState<Snapshot>(() => {
     const sent = Math.min(Math.max(0, opts.state.sentCount), track.length);
-    return { drawnCount: sent, sentCount: sent, status: "sending", message: null };
+    return { drawnCount: sent, sentCount: sent, status: "sending", message: null, retrying: false, pendingCount: 0 };
   });
 
   useEffect(() => {
@@ -212,6 +234,8 @@ export function useReplayRun(opts: { runId: string; state: RunState; api: Api })
     distanceM,
     status: snap.status,
     message: snap.message,
+    retrying: snap.retrying,
+    pendingCount: snap.pendingCount,
     skipToFinish: () => engineRef.current?.skipToFinish(),
   };
 }
