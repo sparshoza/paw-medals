@@ -200,5 +200,7 @@ def render_podium_print(
     )
     _text_centered(draw, 600, 990, race, race_font, WHITE)
     # White, not yellow: yellow on cobalt (4.0:1) is for large text only, and this shows small.
-    _text_centered(draw, 600, 1070, format_elapsed(elapsed_s), load_font("Inter", 64, MEDIUM), WHITE)
+    _text_centered(
+        draw, 600, 1070, format_elapsed(elapsed_s), load_font("Inter", 64, MEDIUM), WHITE
+    )
     return _png(canvas)

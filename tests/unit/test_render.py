@@ -139,7 +139,9 @@ def test_reward_card_has_no_uppercase_kicker_and_says_finisher_under_the_name(
     assert y["Finisher"] > y["Biscuit"]
 
 
-def test_podium_print_has_no_uppercase_label_and_a_white_time(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_podium_print_has_no_uppercase_label_and_a_white_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     seen = _texts(monkeypatch)
     render_podium_print("Biscuit", "November 5K", "medium", 2, 2024)
     assert not any(t.isupper() and len(t) > 1 for t, _, _ in seen)
