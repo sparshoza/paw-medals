@@ -3,7 +3,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import Race from "../../app/(tabs)/race";
 import type { components } from "../../src/api/schema";
-import { fakeApi } from "../fakeApi";
+import { fakeApi, problemResponse } from "../fakeApi";
 import { biscuit, openRace, pretzel, session } from "../fixtures";
 import { renderScreen } from "../render";
 
@@ -120,5 +120,20 @@ describe("Race tab", () => {
     expect(await screen.findByText("Add your dog to enter the race.")).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Add your dog" }));
     expect(await screen.findByText("New dog page")).toBeOnTheScreen();
+  });
+
+  test("a failed past races read shows a notice with retry", async () => {
+    let fail = true;
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => [biscuit, pretzel],
+      "GET /api/v1/races": ({ query }) =>
+        query.get("state") === "past" ? (fail ? problemResponse(500, "server-error") : [pastRace]) : [openRace],
+      "GET /api/v1/runs": () => [],
+    });
+    await open(fake);
+    expect(await screen.findByText("Past races could not be loaded.")).toBeOnTheScreen();
+    fail = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Past races")).toBeOnTheScreen();
   });
 });

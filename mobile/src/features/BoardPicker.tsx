@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { Board } from "../domain/race";
 import { AppText } from "../ui/AppText";
@@ -18,6 +18,14 @@ export function BoardPicker({ boards, value, onChange }: Props) {
   const tabs = useRef<({ focus?: () => void } | null)[]>([]);
   const [focused, setFocused] = useState<number | null>(null);
   const selectedIndex = Math.max(0, boards.indexOf(value));
+  const scroller = useRef<ScrollView>(null);
+  const offsets = useRef<Record<string, { x: number; width: number }>>({});
+
+  // Keep the selected tab visible, with a little of its neighbour showing.
+  useEffect(() => {
+    const at = offsets.current[value];
+    if (at) scroller.current?.scrollTo({ x: Math.max(0, at.x - space.s20), animated: false });
+  }, [value]);
 
   function move(to: number) {
     const next = boards[to];
@@ -28,6 +36,7 @@ export function BoardPicker({ boards, value, onChange }: Props) {
 
   return (
     <ScrollView
+      ref={scroller}
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.row}
@@ -46,6 +55,9 @@ export function BoardPicker({ boards, value, onChange }: Props) {
             accessibilityLabel={boardName(board)}
             accessibilityState={{ selected }}
             onPress={() => onChange(board)}
+            onLayout={(e) => {
+              offsets.current[board] = { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width };
+            }}
             onFocus={() => setFocused(index)}
             onBlur={() => setFocused((i) => (i === index ? null : i))}
             tabIndex={index === selectedIndex ? 0 : -1}

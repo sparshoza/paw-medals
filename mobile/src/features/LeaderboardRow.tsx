@@ -7,7 +7,7 @@ import { durationText, ordinal, spokenDuration } from "../domain/units";
 import { AppText } from "../ui/AppText";
 import { Medal, Paw, Rosette } from "../ui/icons";
 import { useEntrance } from "../ui/motion";
-import { colour, size, space } from "../ui/tokens";
+import { colour, radius, size, space } from "../ui/tokens";
 
 type Entry = components["schemas"]["LeaderboardEntry"];
 
@@ -121,11 +121,11 @@ const styles = StyleSheet.create({
     gap: space.s8,
     paddingVertical: space.s8,
     paddingHorizontal: space.s8,
-    borderRadius: 12,
+    borderRadius: radius.buttonOnCard,
   },
   mine: { backgroundColor: colour.yellow },
   rank: { width: 40 },
-  rankText: { fontVariant: ["tabular-nums"], fontSize: 20 },
+  rankText: { fontVariant: ["tabular-nums"] },
   who: { flex: 1, gap: 2 },
   nameLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.s8 },
   tag: { flexDirection: "row", alignItems: "center", gap: space.s4 },

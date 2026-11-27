@@ -114,6 +114,13 @@ function OpenRace({ race, dogs }: { race: RaceOut; dogs: DogOut[] }) {
 
 function PastRaces() {
   const past = useRaces("past");
+  if (past.isError) {
+    return (
+      <InlineNotice kind="error" action={{ label: "Try again", onPress: () => void past.refetch() }}>
+        Past races could not be loaded.
+      </InlineNotice>
+    );
+  }
   if (!past.data || past.data.length === 0) return null;
   return (
     <View style={styles.stack}>

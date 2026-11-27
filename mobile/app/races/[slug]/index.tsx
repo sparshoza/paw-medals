@@ -53,7 +53,7 @@ function Rows({ slug, board }: { slug: string; board: Board }) {
       {query.data && query.data.entries.length === 0 ? (
         <InlineNotice kind="info">{emptyLine(board)}</InlineNotice>
       ) : (
-        <View accessibilityRole="list" accessibilityLabel={`${board} leaderboard`}>
+        <View>
           {(query.data?.entries ?? []).map((entry, index) => (
             <LeaderboardRow key={entry.run_id} entry={entry} board={board} index={index} />
           ))}
@@ -72,6 +72,15 @@ function Standing({ slug, dog, run }: { slug: string; dog: DogOut; run: RunSumma
   const overall = useLeaderboard(slug, "overall", ranked);
 
   if (!ranked) return <StandingCard dogName={dog.name} lines={[]} held={run.status === "flagged"} />;
+
+  const failedRead = [division, senior, overall].find((q) => q.isError);
+  if (failedRead) {
+    return (
+      <QueryState query={failedRead} ground="light" placeholder={null}>
+        {null}
+      </QueryState>
+    );
+  }
 
   const boards: [Board, Entry[] | undefined][] = [
     ...(own ? ([[own, division.data?.entries]] as [Board, Entry[] | undefined][]) : []),
@@ -102,15 +111,18 @@ export default function RaceDetail() {
   const dogs = useDogs();
   const runs = useRuns();
   const dog = useActiveDog(dogs.data);
-  const [picked, setPicked] = useState<Board | null>(null);
+  // The pick belongs to one dog: switching dogs goes back to that dog's own division.
+  const [pick, setPick] = useState<{ dogId: string | undefined; board: Board } | null>(null);
 
   const openRace = open.data?.find((r) => r.slug === slug);
   const race = openRace ?? past.data?.find((r) => r.slug === slug);
-  const loading = open.isPending || past.isPending;
-  const failed = open.isError ? open : past.isError ? past : null;
+  // Dogs and runs decide the default board and the Enter button, so wait for them.
+  const loading = open.isPending || past.isPending || dogs.isPending || runs.isPending;
+  const failed = [open, past, dogs, runs].find((q) => q.isError) ?? null;
 
   const own = dog ? divisionOf(dog) : undefined;
   const boards = dog && own ? boardOrder(own, dog.senior) : FALLBACK_BOARDS;
+  const picked = pick && pick.dogId === dog?.id ? pick.board : null;
   const board = picked ?? (boards[0] as Board);
   const run = dog && race ? runFor(runs.data ?? [], dog.id, race.slug) : undefined;
   const canEnter = openRace !== undefined && dog !== undefined && runs.data !== undefined && !run;
@@ -144,7 +156,7 @@ export default function RaceDetail() {
           <RaceHeader race={race} ended={openRace === undefined} />
           {openRace ? <AppText variant="body">Results move until the race week ends.</AppText> : null}
           {dog && run ? <Standing slug={race.slug} dog={dog} run={run} /> : null}
-          <BoardPicker boards={boards} value={board} onChange={setPicked} />
+          <BoardPicker boards={boards} value={board} onChange={(b) => setPick({ dogId: dog?.id, board: b })} />
           <Rows slug={race.slug} board={board} />
         </>
       )}

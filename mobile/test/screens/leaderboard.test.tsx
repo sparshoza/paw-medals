@@ -3,7 +3,7 @@ import { fireEvent, screen, within } from "@testing-library/react-native";
 import { Text } from "react-native";
 import RaceDetail from "../../app/races/[slug]/index";
 import type { components } from "../../src/api/schema";
-import { fakeApi } from "../fakeApi";
+import { fakeApi, problemResponse } from "../fakeApi";
 import { biscuit, openRace, pretzel, session } from "../fixtures";
 import { renderScreen } from "../render";
 
@@ -194,5 +194,58 @@ describe("Race detail and leaderboard", () => {
       activeDogId: biscuit.id,
     });
     expect(await screen.findByText("That race was not found.")).toBeOnTheScreen();
+  });
+
+  test("a failed standing read shows the error and Try again refetches it", async () => {
+    let fail = true;
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => [biscuit, pretzel],
+      "GET /api/v1/races": ({ query }) => (query.get("state") === "past" ? [] : [openRace]),
+      "GET /api/v1/runs": () => [run()],
+      "GET /api/v1/races/:slug/leaderboard": ({ query }) => {
+        const board = query.get("board") ?? "overall";
+        if (board === "overall" && fail) return problemResponse(500, "server-error");
+        return { entries: board === "medium" ? [mineEntry(4)] : [mineEntry(12)] };
+      },
+    });
+    await open(fake);
+    await screen.findByLabelText(/^4th\. Biscuit/);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("Where Biscuit stands")).toBeNull();
+    fail = false;
+    await fireEvent.press(retry);
+    expect(await screen.findByText("12th of 1 overall")).toBeOnTheScreen();
+  });
+
+  test("a failed runs read shows an error, not the Enter button, and retry recovers", async () => {
+    let fail = true;
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => [biscuit, pretzel],
+      "GET /api/v1/races": ({ query }) => (query.get("state") === "past" ? [] : [openRace]),
+      "GET /api/v1/runs": () => (fail ? problemResponse(500, "server-error") : [run()]),
+      "GET /api/v1/races/:slug/leaderboard": () => ({ entries: [mineEntry(4)] }),
+    });
+    await open(fake);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("button", { name: /^Enter with/ })).toBeNull();
+    fail = false;
+    await fireEvent.press(retry);
+    expect(await screen.findByText("Where Biscuit stands")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^Enter with/ })).toBeNull();
+  });
+
+  test("a failed dogs read shows an error with retry", async () => {
+    let fail = true;
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => (fail ? problemResponse(500, "server-error") : [biscuit, pretzel]),
+      "GET /api/v1/races": ({ query }) => (query.get("state") === "past" ? [] : [openRace]),
+      "GET /api/v1/runs": () => [],
+      "GET /api/v1/races/:slug/leaderboard": () => ({ entries: [] }),
+    });
+    await open(fake);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    fail = false;
+    await fireEvent.press(retry);
+    expect(await screen.findByRole("button", { name: "Enter with Biscuit" })).toBeOnTheScreen();
   });
 });
