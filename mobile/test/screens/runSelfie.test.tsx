@@ -1,0 +1,82 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { Text } from "react-native";
+import RunSelfie from "../../app/runs/[runId]/selfie";
+import { isWeb } from "../../src/platform";
+import { fakeApi, problemResponse } from "../fakeApi";
+import { session } from "../fixtures";
+import { renderScreen } from "../render";
+
+jest.mock("../../src/platform", () => ({ isWeb: jest.fn() }));
+jest.mock("../../src/ui/DemoBanner", () => ({ DemoBanner: () => null }));
+
+const live = { ...session, expiresAt: "2099-01-01T00:00:00Z" };
+const RUN = "55555555-5555-4555-8555-555555555555";
+const SELFIE = { selfie_id: "66666666-6666-4666-8666-666666666666", taken_at: "2026-11-28T14:00:00Z" };
+const routes = {
+  "runs/[runId]/selfie": RunSelfie,
+  "runs/[runId]/live": () => <Text>Live page</Text>,
+  "runs/[runId]/result": () => <Text>Result page</Text>,
+  "(tabs)/_layout": require("../../app/(tabs)/_layout").default,
+  "(tabs)/race": () => <Text>Race page</Text>,
+  "(tabs)/home": () => <Text>Home page</Text>,
+  "(tabs)/dog": () => <Text>Dog page</Text>,
+  index: () => <Text>Landing</Text>,
+};
+const stored = {
+  raceSlug: "r",
+  dogId: "d",
+  startedAt: "2026-11-28T14:00:00Z",
+  mode: "replay",
+  trackId: "good_5k",
+  sentCount: 0,
+  points: [],
+  queued: [],
+  acceptedTotal: 0,
+  startSelfieDone: false,
+};
+
+beforeEach(async () => {
+  (isWeb as jest.Mock).mockReturnValue(true);
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem(`run:${RUN}`, JSON.stringify(stored));
+});
+
+test("start attaches a demo photo, marks it done and opens the live run", async () => {
+  const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
+  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
+  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("Live page")).toBeTruthy();
+  const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
+  expect(saved.startSelfieDone).toBe(true);
+  expect(saved.raceSlug).toBe("r");
+  expect(api.calls[0]?.path).toBe("/api/v1/demo/selfies");
+});
+
+test("finish posts the finish once and lands on the result", async () => {
+  const api = fakeApi({
+    "POST /api/v1/demo/selfies": () => SELFIE,
+    "POST /api/v1/runs/:id/finish": () => ({}),
+  });
+  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=finish`, api, session: live });
+  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  const go = await screen.findByRole("button", { name: "Continue" });
+  await fireEvent.press(go);
+  await fireEvent.press(go);
+  expect(await screen.findByText("Result page")).toBeTruthy();
+  expect(api.calls.filter((c) => c.path === `/api/v1/runs/${RUN}/finish`)).toHaveLength(1);
+});
+
+test("a finished run sends the visitor to the result", async () => {
+  const api = fakeApi({ "POST /api/v1/demo/selfies": () => problemResponse(409, "no-active-session") });
+  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
+  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  expect(await screen.findByText("Result page")).toBeTruthy();
+});
+
+test("Pause and leave returns to the Race tab", async () => {
+  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api: fakeApi({}), session: live });
+  await fireEvent.press(await screen.findByRole("button", { name: "Pause and leave" }));
+  await waitFor(() => expect(screen.getByText("Race page")).toBeTruthy());
+});

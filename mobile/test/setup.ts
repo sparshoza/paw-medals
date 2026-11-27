@@ -31,7 +31,10 @@ jest.mock("expo-location", () => ({
 jest.mock("expo-camera", () => ({
   CameraView: "CameraView",
   useCameraPermissions: () => [{ granted: true }, jest.fn()],
-  Camera: { requestCameraPermissionsAsync: jest.fn().mockResolvedValue({ status: "granted" }) },
+  Camera: {
+    requestCameraPermissionsAsync: jest.fn().mockResolvedValue({ status: "granted" }),
+    getCameraPermissionsAsync: jest.fn().mockResolvedValue({ status: "granted" }),
+  },
 }));
 
 jest.mock("expo-keep-awake", () => ({
@@ -51,4 +54,9 @@ jest.mock("expo-file-system", () => ({
   writeAsStringAsync: jest.fn().mockResolvedValue(undefined),
   readAsStringAsync: jest.fn().mockResolvedValue(""),
   deleteAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock("expo-image-manipulator", () => ({
+  ImageManipulator: { manipulate: jest.fn() },
+  SaveFormat: { JPEG: "jpeg", PNG: "png" },
 }));

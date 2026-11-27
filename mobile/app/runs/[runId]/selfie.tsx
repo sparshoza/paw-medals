@@ -1,5 +1,99 @@
-import { StubScreen } from "../../../src/ui/StubScreen";
+import { useEffect, useRef, useState } from "react";
+import { BackHandler } from "react-native";
+import { router, Stack, useLocalSearchParams, type Href } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { problemMessage } from "../../../src/api/messages";
+import { asProblem, unwrap } from "../../../src/api/problem";
+import { qk } from "../../../src/api/queries";
+import { SelfieStep } from "../../../src/features/SelfieStep";
+import { isWeb } from "../../../src/platform";
+import { loadRun, saveRun } from "../../../src/run/runStore";
+import { useApi } from "../../../src/session/session";
+import { Button } from "../../../src/ui/Button";
+import { InlineNotice } from "../../../src/ui/InlineNotice";
+import { ROUTE_TITLES } from "../../../src/ui/routeTitles";
+import { Screen } from "../../../src/ui/Screen";
+
+const UNREACHABLE = "Could not reach the server. Check the connection and try again.";
+
+/** Only the field this screen owns; everything else the run engine stored is kept as it was. */
+async function markStartDone(runId: string): Promise<void> {
+  try {
+    const state = await loadRun(runId);
+    if (state && !state.startSelfieDone) await saveRun(runId, { ...state, startSelfieDone: true });
+  } catch {
+    // The run is open on the server either way; a missed save only shows this step once more.
+  }
+}
 
 export default function RunSelfie() {
-  return <StubScreen route="/runs/[runId]/selfie" ground="navy" />;
+  const { runId, kind: rawKind } = useLocalSearchParams<{ runId: string; kind?: string }>();
+  const kind = rawKind === "finish" ? "finish" : "start";
+  const api = useApi();
+  const client = useQueryClient();
+  const finishing = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState<(() => void) | null>(null);
+
+  const result = `/runs/${runId}/result` as Href;
+
+  // The photo step is a one-way door: no swipe back, no hardware back. "Pause and leave" is the exit.
+  useEffect(() => {
+    if (isWeb()) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    return () => sub.remove();
+  }, []);
+
+  async function finish() {
+    if (finishing.current) return;
+    finishing.current = true;
+    setError(null);
+    setRetry(null);
+    try {
+      unwrap(await api.POST("/api/v1/runs/{run_id}/finish", { params: { path: { run_id: runId } } }));
+      await client.invalidateQueries({ queryKey: qk.runs() });
+      router.replace(result);
+    } catch (e) {
+      const problem = asProblem(e);
+      if (problem.type === "no-active-session" || problem.type === "run-closed") {
+        router.replace(result);
+        return;
+      }
+      finishing.current = false;
+      setError(problem.type === "network" ? UNREACHABLE : problemMessage(problem));
+      setRetry(() => () => void finish());
+    }
+  }
+
+  async function attached() {
+    if (kind === "start") {
+      await markStartDone(runId);
+      router.replace(`/runs/${runId}/live` as Href);
+    } else {
+      await finish();
+    }
+  }
+
+  return (
+    <>
+      <Stack.Screen options={{ gestureEnabled: false }} />
+      <Screen
+        ground="navy"
+        title={ROUTE_TITLES["/runs/[runId]/selfie"]}
+        bottom={<Button kind="text" label="Pause and leave" onPress={() => router.replace("/race")} />}
+      >
+        <SelfieStep
+          kind={kind}
+          target={{ runId }}
+          onAttached={() => void attached()}
+          onClosed={() => router.replace(result)}
+        />
+        {error ? (
+          <InlineNotice kind="error" {...(retry ? { action: { label: "Try again", onPress: retry } } : {})}>
+            {error}
+          </InlineNotice>
+        ) : null}
+      </Screen>
+    </>
+  );
 }
