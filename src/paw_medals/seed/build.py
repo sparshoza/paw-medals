@@ -94,25 +94,42 @@ def weekend_window(now: datetime, tz: str = "America/New_York") -> tuple[datetim
     return start.astimezone(UTC), end.astimezone(UTC)
 
 
+def race_week_window(
+    now: datetime, tz: str = "America/New_York", days: int = 7
+) -> tuple[datetime, datetime]:
+    """From the latest Friday 00:00 local time on or before `now`, for `days` days (UTC).
+
+    With the default week length the window always contains `now`, so a race is always open.
+    """
+    zone = ZoneInfo(tz)
+    local = now.astimezone(zone)
+    # Friday is weekday 4: step back 0 to 6 days to reach it.
+    friday = local.date() - timedelta(days=(local.weekday() - 4) % 7)
+    start = datetime.combine(friday, time(0), tzinfo=zone)
+    end = datetime.combine(friday + timedelta(days=days), time(0), tzinfo=zone)
+    return start.astimezone(UTC), end.astimezone(UTC)
+
+
 def _slug(window_start: datetime) -> str:
     local = window_start.astimezone(ZoneInfo("America/New_York"))
     return f"dog-5k-{local.date().isoformat()}"
 
 
 def _race_fields(window: tuple[datetime, datetime]) -> dict[str, object]:
-    month = window[0].astimezone(ZoneInfo("America/New_York")).strftime("%B %Y")
-    month_name = month.split()[0]
+    zone = ZoneInfo("America/New_York")
+    first = window[0].astimezone(zone).date()
+    last = window[1].astimezone(zone).date() - timedelta(days=1)
     return {
-        "title": f"Dog 5K {month}",
+        "title": f"Dog 5K, {first:%b} {first.day} to {last:%b} {last.day}",
         "distance_m": RACE_DISTANCE_M,
         "window_start": window[0],
         "window_end": window[1],
-        "medal_name": f"{month_name} 5K Medal",
+        "medal_name": f"{first:%B} 5K Medal",
     }
 
 
 def _ensure_race(db: Session, window: tuple[datetime, datetime]) -> Race:
-    """Get or create the race for a weekend. An existing race is never modified: its window is
+    """Get or create the race for a window. An existing race is never modified: its window is
     what the runs (seeded and sandbox) were judged against."""
     slug = _slug(window[0])
     race = db.scalars(select(Race).where(Race.slug == slug)).first()
@@ -141,7 +158,7 @@ def _past_windows(open_window: tuple[datetime, datetime]) -> list[tuple[datetime
 
 
 def _upsert_dogs(db: Session, now: datetime) -> list[Dog]:
-    on = now.date()
+    on = now.astimezone(UTC).date()
     dogs: list[Dog] = []
     names = iter(DOG_NAMES)
     for d, division in enumerate(Division):
@@ -177,24 +194,47 @@ def _upsert_persona(db: Session) -> None:
     db.flush()
 
 
-def _seed_runs(db: Session, race: Race, dogs: list[Dog], rng: random.Random) -> None:
+# Longest seeded run: the slowest pace over the longest distance, plus a minute of slack.
+_MAX_RUN_S = max(high for _, high in _PACE_S_PER_KM.values()) * (RACE_DISTANCE_M + 140) // 1000 + 60
+
+
+def _seed_runs(db: Session, race: Race, dogs: list[Dog], rng: random.Random, now: datetime) -> None:
+    """Shared runs for a race, all finished by `now`.
+
+    Each dog's run is drawn from `rng` whether or not it is stored, so the plan for a race is
+    the same on every call. A dog already in the race is skipped (rows are never changed), and
+    a run that would not have finished by `now` is left out; a later call can add it.
+    """
     taking_part = [d for d in dogs if rng.random() < 0.7]
     flagged = {d.id for d in rng.sample(taking_part, 3)}
     existing = set(db.scalars(select(Run.dog_id).where(Run.race_id == race.id)))
-    on = race.window_start.date()
+    on = race.window_start.astimezone(UTC).date()
+    # Runs start inside the window and finish by its end and by `now`.
+    latest_finish = min(race.window_end, now)
+    in_progress = race.window_end > now
     for dog in taking_part:
-        if dog.id in existing:
-            continue
         division = size_division(dog.weight_lb)
         low, high = _PACE_S_PER_KM[division]
         distance_m = RACE_DISTANCE_M + rng.randint(0, 140)
         elapsed_s = round(rng.randint(low, high) * distance_m / 1000)
-        started_at = race.window_start + timedelta(
-            days=1, hours=rng.randint(9, 17), minutes=rng.randint(0, 59)
-        )
+        day_offset = timedelta(days=1, hours=rng.randint(9, 17), minutes=rng.randint(0, 59))
+        share = rng.random()
         is_flagged = dog.id in flagged
         if is_flagged:
             elapsed_s = round(distance_m / 8.5)  # faster than a dog can sustain
+        if dog.id in existing:
+            continue
+        if in_progress:
+            # Spread starts over the part of the window that has passed.
+            room = (latest_finish - race.window_start).total_seconds() - _MAX_RUN_S
+            if room < 0:
+                continue
+            started_at = race.window_start + timedelta(seconds=round(room * share))
+        else:
+            started_at = race.window_start + day_offset
+        finished_at = started_at + timedelta(seconds=elapsed_s)
+        if finished_at > latest_finish:
+            continue
         db.add(
             Run(
                 sandbox_id=None,
@@ -204,7 +244,7 @@ def _seed_runs(db: Session, race: Race, dogs: list[Dog], rng: random.Random) -> 
                 senior=is_senior(dog.birthdate, on),
                 breed=dog.breed,
                 started_at=started_at,
-                finished_at=started_at + timedelta(seconds=elapsed_s),
+                finished_at=finished_at,
                 points=[],
                 distance_m=distance_m,
                 elapsed_s=elapsed_s,
@@ -213,6 +253,15 @@ def _seed_runs(db: Session, race: Race, dogs: list[Dog], rng: random.Random) -> 
             )
         )
     db.flush()
+
+
+def _races_without_shared_runs(db: Session, now: datetime) -> list[Race]:
+    has_runs = select(Run.id).where(Run.race_id == Race.id, Run.sandbox_id.is_(None)).exists()
+    return list(
+        db.scalars(
+            select(Race).where(Race.window_end <= now, ~has_runs).order_by(Race.window_start)
+        )
+    )
 
 
 def build_seed(session: Session, now: datetime) -> None:
@@ -225,10 +274,13 @@ def build_seed(session: Session, now: datetime) -> None:
             challenge.title, challenge.goal_m = title, goal_m
     session.flush()
 
-    open_window = weekend_window(now)
-    _ensure_race(session, open_window)
+    open_window = race_week_window(now)
     dogs = _upsert_dogs(session, now)
-    for window in _past_windows(open_window):
-        race = _ensure_race(session, window)
-        _seed_runs(session, race, dogs, random.Random(race.slug))  # noqa: S311
+    open_race = _ensure_race(session, open_window)
+    races = [open_race, *(_ensure_race(session, w) for w in _past_windows(open_window))]
+    # Any other past race with no shared runs yet (an earlier open race, say) is backfilled.
+    seen = {r.id for r in races}
+    races += [r for r in _races_without_shared_runs(session, now) if r.id not in seen]
+    for race in races:
+        _seed_runs(session, race, dogs, random.Random(race.slug), now)  # noqa: S311
     _upsert_persona(session)

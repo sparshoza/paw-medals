@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from paw_medals.domain.divisions import Division
 from paw_medals.models import Challenge, Dog, Race, Run
-from paw_medals.seed.build import build_seed, weekend_window
+from paw_medals.seed.build import build_seed, race_week_window
 
 pytestmark = pytest.mark.integration
 
@@ -41,7 +41,8 @@ def test_seed_has_open_race_and_all_divisions(db: Session) -> None:
     ).all()
     assert len(open_races) == 1
     race = open_races[0]
-    assert (race.window_start, race.window_end) == weekend_window(NOW)
+    assert (race.window_start, race.window_end) == race_week_window(NOW)
+    assert race.title == "Dog 5K, Nov 27 to Dec 3"
     assert race.distance_m == 5000 and race.medal_name
     assert race.slug == "dog-5k-2026-11-27"
 
@@ -91,3 +92,80 @@ def test_seeding_on_other_dates_never_moves_existing_races(db: Session) -> None:
         race = races[run.race_id]
         assert run.finished_at is not None
         assert race.window_start <= run.started_at < run.finished_at <= race.window_end
+
+
+def _open_races(db: Session, now: datetime) -> list[Race]:
+    return list(
+        db.scalars(select(Race).where(Race.window_start <= now, Race.window_end > now)).all()
+    )
+
+
+def _shared_ranked(db: Session, race: Race) -> list[Run]:
+    return list(
+        db.scalars(
+            select(Run).where(
+                Run.race_id == race.id, Run.sandbox_id.is_(None), Run.status == "ranked"
+            )
+        ).all()
+    )
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        datetime(2026, 12, 2, 15, 0, tzinfo=UTC),  # Wednesday
+        datetime(2026, 11, 28, 18, 0, tzinfo=UTC),  # Saturday
+    ],
+)
+def test_open_race_exists_midweek_and_at_weekend(db: Session, now: datetime) -> None:
+    build_seed(db, now)
+    db.flush()
+
+    open_races = _open_races(db, now)
+    assert len(open_races) == 1
+    race = open_races[0]
+    assert _shared_ranked(db, race)
+    assert all(
+        r.finished_at is not None and race.window_start <= r.started_at < r.finished_at <= now
+        for r in db.scalars(select(Run).where(Run.race_id == race.id))
+    )
+
+
+def test_every_started_race_has_ranked_runs_after_seeding_at_several_dates(db: Session) -> None:
+    clocks = (
+        NOW,
+        NOW + timedelta(days=5),
+        NOW + timedelta(days=8),
+        NOW + timedelta(days=15),
+        NOW + timedelta(days=40),
+    )
+    for now in clocks:
+        build_seed(db, now)
+        db.flush()
+        assert len(_open_races(db, now)) == 1
+        started = db.scalars(select(Race).where(Race.window_start <= now)).all()
+        assert all(_shared_ranked(db, race) for race in started)
+        assert all(
+            r.finished_at is not None and r.finished_at <= now for r in db.scalars(select(Run))
+        )
+    races = db.scalars(select(Race)).all()
+    titles = {r.title for r in races}
+    assert len(titles) == len(races)
+
+
+def test_backfills_a_past_race_without_runs(db: Session) -> None:
+    empty = Race(
+        slug="dog-5k-2026-06-05",
+        title="Dog 5K, Jun 5 to Jun 7",
+        distance_m=5000,
+        window_start=datetime(2026, 6, 5, 4, 0, tzinfo=UTC),
+        window_end=datetime(2026, 6, 8, 4, 0, tzinfo=UTC),
+        medal_name="June 5K Medal",
+    )
+    db.add(empty)
+    db.flush()
+
+    build_seed(db, NOW)
+    db.flush()
+
+    assert _shared_ranked(db, empty)
