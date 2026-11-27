@@ -146,7 +146,7 @@ function useAttachRunner(onClosed?: () => void) {
 function Headline({ kind, titled = true }: { kind: SelfieKind; titled?: boolean | undefined }) {
   if (!titled) return <AppText variant="body">{HEADLINE[kind]}</AppText>;
   return (
-    <AppText variant="h2" role="heading" level={1}>
+    <AppText variant="h1" role="heading" level={1}>
       {HEADLINE[kind]}
     </AppText>
   );

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from "fs";
+import { join } from "path";
 import { isWeb } from "../platform";
 import { decorativeSvg } from "./hidden";
 
@@ -17,4 +19,27 @@ describe("decorativeSvg", () => {
       importantForAccessibility: "no-hide-descendants",
     });
   });
+});
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return sources(p);
+    return /\.tsx$/.test(name) && !/\.test\.tsx$/.test(name) ? [p] : [];
+  });
+}
+
+test("no Svg element takes native-only hide props, which reach the DOM on web", () => {
+  const root = join(__dirname, "..", "..");
+  const offenders: string[] = [];
+  for (const file of [...sources(join(root, "app")), ...sources(join(root, "src"))]) {
+    const text = readFileSync(file, "utf8");
+    const hidden = /const (\w+) = \{[^}]*(accessibilityElementsHidden|importantForAccessibility)/.exec(text)?.[1];
+    for (const m of text.matchAll(/<Svg\b[^>]*>/gs)) {
+      const tag = m[0];
+      if (/accessibilityElementsHidden|importantForAccessibility|accessible=\{false\}/.test(tag)) offenders.push(file);
+      if (hidden && tag.includes(`{...${hidden}}`)) offenders.push(file);
+    }
+  }
+  expect(offenders).toEqual([]);
 });

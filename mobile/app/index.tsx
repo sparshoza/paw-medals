@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import Svg, { Path } from "react-native-svg";
 import { asProblem } from "../src/api/problem";
 import { problemMessage } from "../src/api/messages";
+import { decorativeSvg } from "../src/art/hidden";
 import { DogIllustration } from "../src/art/DogIllustration";
 import { MedalStamp } from "../src/art/MedalStamp";
 import { TapedPhoto } from "../src/art/TapedPhoto";
@@ -109,7 +110,8 @@ export default function Landing() {
             height={110}
             viewBox="0 0 110 110"
             style={styles.route}
-            {...HIDDEN}
+            pointerEvents="none"
+            {...decorativeSvg()}
           >
             <Path
               d="M4 100 C 30 96, 20 56, 54 58 S 84 20, 106 8"
