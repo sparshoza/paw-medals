@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useApi, useSession } from "../session/session";
 import type { paths } from "./schema";
 import { unwrap } from "./problem";
@@ -118,6 +118,24 @@ export function useLeaderboard(slug: string, board: Board, wanted = true) {
           params: { path: { slug }, query: { board } },
         }),
       ),
+  });
+}
+
+/** One read per slug, sharing the keys of `useLeaderboard`, so a board is fetched once however many readers ask. */
+export function useLeaderboards(slugs: string[], board: Board) {
+  const api = useApi();
+  const enabled = useEnabled();
+  return useQueries({
+    queries: slugs.map((slug) => ({
+      queryKey: qk.leaderboard(slug, board),
+      enabled,
+      queryFn: async () =>
+        unwrap(
+          await api.GET("/api/v1/races/{slug}/leaderboard", {
+            params: { path: { slug }, query: { board } },
+          }),
+        ),
+    })),
   });
 }
 
