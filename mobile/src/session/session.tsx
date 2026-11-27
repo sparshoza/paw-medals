@@ -8,10 +8,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { router } from "expo-router";
 import { createApi, type Api } from "../api/client";
 import { unwrap } from "../api/problem";
 import { config } from "../config";
+import { startOverAt } from "./startOver";
 import { getJSON, removeKey, removeKeysWithPrefix, setJSON } from "./storage";
 import type { StoredSession } from "./types";
 
@@ -95,7 +95,7 @@ export function SessionProvider({
     void Promise.all([removeKey("session"), removeKey("activeDog"), removeKeysWithPrefix("run:")]).catch(() => {
       // Storage that cannot be cleared must not surface as an unhandled rejection.
     });
-    router.replace("/");
+    startOverAt("/");
   }, []);
 
   // Read when a request is made, never during render.

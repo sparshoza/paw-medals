@@ -9,7 +9,15 @@ import { SessionProvider, useSession, type SessionApi } from "./session";
 import type { Api } from "../api/client";
 
 const mockReplace = jest.fn();
-jest.mock("expo-router", () => ({ router: { replace: (...a: unknown[]) => mockReplace(...a) } }));
+const mockDismissAll = jest.fn();
+const mockCanDismiss = jest.fn(() => false);
+jest.mock("expo-router", () => ({
+  router: {
+    replace: (...a: unknown[]) => mockReplace(...a),
+    dismissAll: () => mockDismissAll(),
+    canDismiss: () => mockCanDismiss(),
+  },
+}));
 
 let latest: SessionApi;
 let latestApi: Api;
@@ -38,7 +46,9 @@ const sessionRoute = () => ({
 });
 
 beforeEach(async () => {
-  mockReplace.mockClear();
+  mockReplace.mockReset();
+  mockDismissAll.mockReset();
+  mockCanDismiss.mockReturnValue(false);
   await AsyncStorage.clear();
 });
 
@@ -209,6 +219,19 @@ describe("SessionProvider", () => {
     } finally {
       process.off("unhandledRejection", onUnhandled);
     }
+  });
+
+  test("ending unmounts every stacked screen before going to /, so none keeps sending", async () => {
+    await mount();
+    await screen.findByText(/^ready/);
+    mockCanDismiss.mockReturnValue(true);
+    const order: string[] = [];
+    mockDismissAll.mockImplementation(() => order.push("dismissAll"));
+    mockReplace.mockImplementation((href: string) => order.push(`replace ${href}`));
+    await act(async () => {
+      latest.end("expired");
+    });
+    expect(order).toEqual(["dismissAll", "replace /"]);
   });
 
   test("a storage failure while ending does not escape", async () => {

@@ -1,5 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
+import { useEffect } from "react";
 import { Text } from "react-native";
 import About from "../../app/about";
 import Index from "../../app/index";
@@ -50,5 +52,36 @@ describe("about", () => {
     );
     expect(a.calls.filter((c) => c.path === "/api/v1/sessions")).toHaveLength(1);
     await waitFor(() => expect(r.getPathname()).toBe("/home"));
+  });
+
+  test("a fresh sandbox unmounts the screens under About, so an old live run stops sending", async () => {
+    const mounted = { live: false };
+    function OldLive() {
+      useEffect(() => {
+        mounted.live = true;
+        return () => {
+          mounted.live = false;
+        };
+      }, []);
+      return <Text>Old live run</Text>;
+    }
+    const a = fakeApi({
+      "POST /api/v1/sessions": () => ({
+        token: "second-token",
+        expires_at: "2099-02-01T00:00:00Z",
+        persona_dog_id: biscuit.id,
+        persona_enrollment_id: null,
+      }),
+    });
+    const r = await renderScreen(
+      { ...routes, "runs/[runId]/live": OldLive },
+      { initialUrl: "/runs/old/live", session: live, api: a },
+    );
+    expect(await screen.findByText("Old live run")).toBeTruthy();
+    await act(async () => router.push("/about"));
+    await fireEvent.press(await screen.findByRole("button", { name: "Start a fresh sandbox" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Start a new sandbox" }));
+    await waitFor(() => expect(r.getPathname()).toBe("/home"));
+    expect(mounted.live).toBe(false);
   });
 });

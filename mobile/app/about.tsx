@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { router } from "expo-router";
+import { startOverAt } from "../src/session/startOver";
 import { asProblem } from "../src/api/problem";
 import { problemMessage } from "../src/api/messages";
 import { config } from "../src/config";
@@ -47,7 +47,7 @@ export default function About() {
     try {
       const next = await start();
       setConfirming(false);
-      router.replace(next.personaDogId ? "/home" : "/dogs/new");
+      startOverAt(next.personaDogId ? "/home" : "/dogs/new");
     } catch (e) {
       setError(problemMessage(asProblem(e)));
     } finally {
