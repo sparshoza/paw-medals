@@ -25,7 +25,7 @@ jest.mock("expo-location", () => ({
     coords: { latitude: 0, longitude: 0, accuracy: 5 },
     timestamp: 0,
   }),
-  Accuracy: { Balanced: 3, High: 4, BestForNavigation: 6 },
+  Accuracy: { Balanced: 3, High: 4, Highest: 5, BestForNavigation: 6 },
 }));
 
 jest.mock("expo-camera", () => ({

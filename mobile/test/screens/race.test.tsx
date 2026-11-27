@@ -21,7 +21,27 @@ const routes = {
   "races/[slug]/index": () => <Text>Race detail page</Text>,
   "races/[slug]/enter": () => <Text>Enter page</Text>,
   "runs/[runId]/result": () => <Text>Result page</Text>,
+  "runs/[runId]/live": () => <Text>Live page</Text>,
+  "runs/[runId]/selfie": () => <Text>Selfie page</Text>,
 };
+
+const RUN_ID = "55555555-5555-4555-8555-555555555555";
+const stored = (startSelfieDone: boolean) =>
+  AsyncStorage.setItem(
+    `run:${RUN_ID}`,
+    JSON.stringify({
+      raceSlug: openRace.slug,
+      dogId: biscuit.id,
+      startedAt: "2026-11-28T14:00:00Z",
+      mode: "replay",
+      trackId: "good_5k",
+      sentCount: 100,
+      points: [],
+      queued: [],
+      acceptedTotal: 100,
+      startSelfieDone,
+    }),
+  );
 
 const pastRace: RaceOut = {
   ...openRace,
@@ -107,6 +127,33 @@ describe("Race tab", () => {
     await open(api({ runs: [run({ status: "open", elapsed_s: null })] }));
     expect(await screen.findByRole("button", { name: "Pick up the run" })).toBeOnTheScreen();
     expect(screen.getByText("Biscuit, run in progress")).toBeOnTheScreen();
+  });
+
+  test("Pick up the run goes back to the live screen once the start selfie is done", async () => {
+    await stored(true);
+    await open(api({ runs: [run({ status: "open", elapsed_s: null })] }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Pick up the run" }));
+    expect(await screen.findByText("Live page")).toBeOnTheScreen();
+  });
+
+  test("Pick up the run goes to the start selfie when nothing is stored", async () => {
+    await open(api({ runs: [run({ status: "open", elapsed_s: null })] }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Pick up the run" }));
+    expect(await screen.findByText("Selfie page")).toBeOnTheScreen();
+  });
+
+  test("Pick up the run goes to the start selfie when it was not taken yet", async () => {
+    await stored(false);
+    await open(api({ runs: [run({ status: "open", elapsed_s: null })] }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Pick up the run" }));
+    expect(await screen.findByText("Selfie page")).toBeOnTheScreen();
+  });
+
+  test("an open run's status row resumes it too", async () => {
+    await stored(true);
+    await open(api({ runs: [run({ status: "open", elapsed_s: null })] }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Biscuit, run in progress" }));
+    expect(await screen.findByText("Live page")).toBeOnTheScreen();
   });
 
   test("no open race says so and still lists past races", async () => {

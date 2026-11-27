@@ -7,6 +7,7 @@ import { durationText } from "../../src/domain/units";
 import { raceAction, runFor } from "../../src/domain/race";
 import { RaceCard } from "../../src/features/RaceCard";
 import { useActiveDog } from "../../src/features/useActiveDog";
+import { useResumeRun } from "../../src/features/useResumeRun";
 import { AppText } from "../../src/ui/AppText";
 import { Button } from "../../src/ui/Button";
 import { ColourCard } from "../../src/ui/ColourCard";
@@ -35,6 +36,7 @@ function openResult(run: RunSummary) {
 }
 
 function StatusRows({ race, dogs, runs }: { race: RaceOut; dogs: DogOut[]; runs: RunSummary[] }) {
+  const resume = useResumeRun();
   const rows = dogs.flatMap((dog) => {
     const run = runFor(runs, dog.id, race.slug);
     return run ? [{ dog, run }] : [];
@@ -49,7 +51,7 @@ function StatusRows({ race, dogs, runs }: { race: RaceOut; dogs: DogOut[]; runs:
             key={run.id}
             accessibilityRole="button"
             accessibilityLabel={text}
-            onPress={() => (run.status === "open" ? openRace(race) : openResult(run))}
+            onPress={() => (run.status === "open" ? void resume(run) : openResult(run))}
             style={styles.statusRow}
           >
             <Icon size={20} colour={colour.navy} />
@@ -70,6 +72,7 @@ function openRace(race: RaceOut) {
 function OpenRace({ race, dogs }: { race: RaceOut; dogs: DogOut[] }) {
   const runs = useRuns();
   const dog = useActiveDog(dogs);
+  const resume = useResumeRun();
   return (
     <QueryState query={runs} ground="light" placeholder={<PlaceholderBlock height={220} />}>
       {dog ? (
@@ -87,9 +90,8 @@ function OpenRace({ race, dogs }: { race: RaceOut; dogs: DogOut[] }) {
                   if (label === "See the result" && run) openResult(run);
                   else if (label === "Enter") {
                     router.push({ pathname: "/races/[slug]/enter", params: { slug: race.slug } });
-                  } else {
-                    // Task 14 routes an open run straight back into its live screen.
-                    openRace(race);
+                  } else if (run) {
+                    void resume(run);
                   }
                 }}
               />

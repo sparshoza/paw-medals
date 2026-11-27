@@ -32,6 +32,9 @@ const routes = {
   "enrollments/[enrollmentId]/index": () => <Text>Stamp detail page</Text>,
   "enrollments/[enrollmentId]/finish": () => <Text>Finish page</Text>,
   "enrollments/[enrollmentId]/reward": () => <Text>Reward page</Text>,
+  "runs/[runId]/live": () => <Text>Live page</Text>,
+  "runs/[runId]/selfie": () => <Text>Selfie page</Text>,
+  "runs/[runId]/result": () => <Text>Result page</Text>,
 };
 
 const run = (over: Partial<Run> = {}): Run => ({
@@ -93,10 +96,31 @@ describe("Home tab", () => {
     expect(screen.getByRole("button", { name: "Enter" })).toBeOnTheScreen();
   });
 
-  test("an open run reads Pick up the run and routes to the race detail", async () => {
+  test("an open run reads Pick up the run and goes back to the live screen", async () => {
+    await AsyncStorage.setItem(
+      `run:${run().id}`,
+      JSON.stringify({
+        raceSlug: openRace.slug,
+        dogId: biscuit.id,
+        startedAt: "2026-11-28T14:00:00Z",
+        mode: "gps",
+        trackId: null,
+        sentCount: 0,
+        points: [],
+        queued: [],
+        acceptedTotal: 0,
+        startSelfieDone: true,
+      }),
+    );
     await open(api({ runs: [run()] }));
     await fireEvent.press(await screen.findByRole("button", { name: "Pick up the run" }));
-    expect(await screen.findByText("Race detail page")).toBeOnTheScreen();
+    expect(await screen.findByText("Live page")).toBeOnTheScreen();
+  });
+
+  test("an open run with nothing stored picks up at the start selfie", async () => {
+    await open(api({ runs: [run()] }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Pick up the run" }));
+    expect(await screen.findByText("Selfie page")).toBeOnTheScreen();
   });
 
   test("a flagged run reads See the result with a Held chip", async () => {

@@ -11,6 +11,7 @@ import { DogSwitcher } from "../../src/features/DogSwitcher";
 import { RaceCard } from "../../src/features/RaceCard";
 import { StampCard } from "../../src/features/StampCard";
 import { useActiveDog } from "../../src/features/useActiveDog";
+import { useResumeRun } from "../../src/features/useResumeRun";
 import { useSession } from "../../src/session/session";
 import { AppText } from "../../src/ui/AppText";
 import { Button } from "../../src/ui/Button";
@@ -77,6 +78,7 @@ function Race({ dog }: { dog: DogOut }) {
   // GET /races?state=open returns at most one race (the weekly seed keeps one open).
   const races = useRaces("open");
   const runs = useRuns();
+  const resume = useResumeRun();
   const race = races.data?.[0];
   return (
     <QueryState query={races} ground="light" placeholder={<PlaceholderBlock height={180} />}>
@@ -97,9 +99,8 @@ function Race({ dog }: { dog: DogOut }) {
                     router.push({ pathname: "/runs/[runId]/result", params: { runId: run.id } });
                   } else if (label === "Enter") {
                     router.push({ pathname: "/races/[slug]/enter", params: { slug: race.slug } });
-                  } else {
-                    // Task 14 routes an open run straight back into its live screen.
-                    router.push({ pathname: "/races/[slug]", params: { slug: race.slug } });
+                  } else if (run) {
+                    void resume(run);
                   }
                 }}
               />
