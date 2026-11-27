@@ -9,8 +9,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from paw_medals.db import normalize_url
 from tests.integration.pg import find_pg_bin, temporary_postgres
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +22,10 @@ ROOT = Path(__file__).resolve().parents[2]
 def database_url() -> Iterator[str]:
     url = os.environ.get("TEST_DATABASE_URL")
     if url:
+        if url == os.environ.get("DATABASE_URL"):
+            pytest.fail("TEST_DATABASE_URL must not equal DATABASE_URL", pytrace=False)
+        if "test" not in (make_url(url).database or ""):
+            pytest.fail("TEST_DATABASE_URL database name must contain 'test'", pytrace=False)
         yield url
         return
     bin_dir = find_pg_bin()
@@ -34,7 +40,7 @@ def engine(database_url: str) -> Iterator[Engine]:
     config = Config(str(ROOT / "alembic.ini"))
     config.attributes["database_url"] = database_url
     command.upgrade(config, "head")
-    eng = create_engine(database_url)
+    eng = create_engine(normalize_url(database_url))
     yield eng
     eng.dispose()
 

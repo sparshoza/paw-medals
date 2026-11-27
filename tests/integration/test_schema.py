@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -69,6 +69,6 @@ def test_sandbox_delete_cascades_to_dogs(db: Session) -> None:
     _, dog = _race_and_dog(db)
     sandbox = db.get(Sandbox, dog.sandbox_id)
     assert sandbox is not None
-    db.execute(Sandbox.__table__.delete().where(Sandbox.id == sandbox.id))
+    db.execute(delete(Sandbox).where(Sandbox.id == sandbox.id))
     db.expire_all()
     assert db.scalars(select(Dog)).all() == []

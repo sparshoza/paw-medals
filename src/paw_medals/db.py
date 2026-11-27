@@ -10,12 +10,16 @@ from sqlalchemy.orm import Session, sessionmaker
 from paw_medals.settings import Settings, get_settings
 
 
-def engine_from_settings(s: Settings) -> Engine:
-    url = s.database_url
+def normalize_url(url: str) -> str:
+    """Force the psycopg 3 driver; a bare postgresql:// URL would pick psycopg2."""
     for prefix in ("postgresql://", "postgres://"):
         if url.startswith(prefix):
-            url = "postgresql+psycopg://" + url[len(prefix) :]
-    return create_engine(url, pool_pre_ping=True)
+            return "postgresql+psycopg://" + url[len(prefix) :]
+    return url
+
+
+def engine_from_settings(s: Settings) -> Engine:
+    return create_engine(normalize_url(s.database_url), pool_pre_ping=True)
 
 
 @lru_cache

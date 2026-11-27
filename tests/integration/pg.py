@@ -5,6 +5,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -34,16 +35,24 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def _run(binary: Path, name: str, *args: str) -> None:
+def _run(binary: Path, name: str, *args: str, check: bool = True) -> None:
     exe = shutil.which(name, path=str(binary)) or str(binary / name)
     # A started server inherits the child's pipes, so never capture them (it would hang).
     subprocess.run(  # noqa: S603
         [exe, *args],
-        check=True,
+        check=check,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+
+
+def _rmtree(path: Path) -> None:
+    for _ in range(10):
+        shutil.rmtree(path, ignore_errors=True)
+        if not path.exists():
+            return
+        time.sleep(0.5)
 
 
 @contextmanager
@@ -51,19 +60,22 @@ def temporary_postgres(bin_dir: Path) -> Iterator[str]:
     """Start a trust-auth cluster on a free port, yield a SQLAlchemy URL, then remove it."""
     root = Path(tempfile.mkdtemp(prefix="paw-pg-"))
     data = root / "data"
+    log = root / "pg.log"
     port = _free_port()
-    started = False
     try:
         _run(bin_dir, "initdb", "-D", str(data), "-U", "postgres", "-A", "trust", "-E", "UTF8")
         options = f"-p {port} -c listen_addresses=127.0.0.1"
-        _run(
-            bin_dir, "pg_ctl", "start", "-D", str(data), "-w", "-l", str(root / "pg.log"),
-            "-o", options,
-        )  # fmt: skip
-        started = True
+        _run(bin_dir, "pg_ctl", "start", "-D", str(data), "-w", "-l", str(log), "-o", options)
         _run(bin_dir, "createdb", "-h", "127.0.0.1", "-p", str(port), "-U", "postgres", "paw_test")
         yield f"postgresql+psycopg://postgres@127.0.0.1:{port}/paw_test"
+    except subprocess.CalledProcessError:
+        if log.exists():
+            tail = "".join(log.read_text(errors="replace").splitlines(keepends=True)[-30:])
+            print("PostgreSQL log tail:", tail, sep="\n")  # noqa: T201
+        raise
     finally:
-        if started:
-            _run(bin_dir, "pg_ctl", "stop", "-D", str(data), "-m", "immediate", "-w")
-        shutil.rmtree(root, ignore_errors=True)
+        try:
+            if (data / "postmaster.pid").exists():
+                _run(bin_dir, "pg_ctl", "stop", "-D", str(data), "-m", "fast", "-w", check=False)
+        finally:
+            _rmtree(root)
