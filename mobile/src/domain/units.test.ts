@@ -1,6 +1,7 @@
 import {
   durationText,
   kmText,
+  localToday,
   metresToMilesText,
   milesToMetres,
   ordinal,
@@ -53,5 +54,11 @@ describe("units", () => {
     expect(ordinal(12)).toBe("12th");
     expect(ordinal(13)).toBe("13th");
     expect(ordinal(22)).toBe("22nd");
+  });
+
+  it("writes the device local date", () => {
+    expect(localToday(new Date(2026, 10, 27, 23, 30))).toBe("2026-11-27");
+    expect(localToday(new Date(2026, 10, 27, 0, 30))).toBe("2026-11-27");
+    expect(localToday(new Date(2026, 0, 5, 12))).toBe("2026-01-05");
   });
 });

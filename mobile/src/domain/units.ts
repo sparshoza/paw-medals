@@ -61,3 +61,9 @@ export function ordinal(n: number): string {
       return `${n}th`;
   }
 }
+
+/** The device's local calendar date as YYYY-MM-DD (not the UTC date). */
+export function localToday(now: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
