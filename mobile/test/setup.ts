@@ -60,3 +60,7 @@ jest.mock("expo-image-manipulator", () => ({
   ImageManipulator: { manipulate: jest.fn() },
   SaveFormat: { JPEG: "jpeg", PNG: "png" },
 }));
+
+jest.mock("expo-file-system/legacy", () => ({
+  deleteAsync: jest.fn().mockResolvedValue(undefined),
+}));

@@ -1,4 +1,5 @@
 import { Camera } from "expo-camera";
+import { deleteAsync } from "expo-file-system/legacy";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { Api } from "../api/client";
 import { unwrap } from "../api/problem";
@@ -79,4 +80,13 @@ export async function uploadSelfie(
       bodySerializer: serialize,
     }),
   );
+}
+
+/** Removes a photo the camera or the resizer left in the cache; a missing file is fine. */
+export async function discardPhoto(uri: string): Promise<void> {
+  try {
+    await deleteAsync(uri, { idempotent: true });
+  } catch {
+    // Nothing useful to do: the system clears the cache.
+  }
 }

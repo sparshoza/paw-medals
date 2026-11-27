@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Image, Linking, StyleSheet, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { problemMessage } from "../api/messages";
@@ -8,10 +8,12 @@ import { config } from "../config";
 import { isWeb } from "../platform";
 import {
   attachDemoSelfie,
+  discardPhoto,
   prepareUpload,
   selfieMode,
   uploadSelfie,
   type SelfieKind,
+  type SelfieOut,
   type SelfieTarget,
 } from "../run/camera";
 import { useApi } from "../session/session";
@@ -61,24 +63,11 @@ function DemoFan() {
   );
 }
 
-/** The start or finish photo: a demo photo on web and in the hosted demo, the live camera otherwise. */
-export function SelfieStep({ kind, target, onAttached, onClosed }: Props) {
-  const api = useApi();
-  const mode = selfieMode(isWeb(), config.demoMode);
-  const [permission, requestPermission] = useCameraPermissions();
-  const camera = useRef<CameraView>(null);
+/** One request at a time, with a problem turned into one line of copy. */
+function useAttachRunner(onClosed?: () => void) {
   const busy = useRef(false);
-  const [photo, setPhoto] = useState<Photo | null>(null);
-  const [attached, setAttached] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  function fail(e: unknown) {
-    const problem = asProblem(e);
-    if (problem.type === "network") setError(UNREACHABLE);
-    else setError(problemMessage(problem, "selfie"));
-    if (problem.type === "no-active-session") onClosed?.();
-  }
 
   async function run(work: () => Promise<void>) {
     if (busy.current) return;
@@ -88,18 +77,121 @@ export function SelfieStep({ kind, target, onAttached, onClosed }: Props) {
     try {
       await work();
     } catch (e) {
-      fail(e);
+      const problem = asProblem(e);
+      setError(problem.type === "network" ? UNREACHABLE : problemMessage(problem, "selfie"));
+      if (problem.type === "no-active-session") onClosed?.();
     } finally {
       busy.current = false;
       setPending(false);
     }
   }
+  return { run, pending, error, setError };
+}
 
+function Headline({ kind }: { kind: SelfieKind }) {
+  return (
+    <AppText variant="h3" role="heading" level={2}>
+      {HEADLINE[kind]}
+    </AppText>
+  );
+}
+
+/** One tap attaches a canned demo photo. Never touches the camera module. */
+function DemoPhotoStep({
+  kind,
+  target,
+  onAttached,
+  onClosed,
+  variant,
+  extra,
+}: Props & { variant: "web" | "phone"; extra?: ReactNode }) {
+  const api = useApi();
+  const { run, pending, error } = useAttachRunner(onClosed);
+  const [attached, setAttached] = useState<string | null>(null);
   const useDemoPhoto = () =>
     run(async () => {
       const out = await attachDemoSelfie(api, kind, target);
       setAttached(out.selfie_id);
     });
+  return (
+    <View style={styles.stack}>
+      <Headline kind={kind} />
+      {attached ? (
+        <View style={styles.attached} accessibilityLiveRegion="polite">
+          <View style={styles.checkDisc}>
+            <Check size={28} colour={colour.navy} />
+          </View>
+          <AppText variant="bodyStrong">Demo photo attached</AppText>
+        </View>
+      ) : (
+        <DemoFan />
+      )}
+      <AppText variant="body" colour="onNavyMuted">
+        {variant === "web"
+          ? "On the phone app this step opens the live camera. The demo attaches an invented picture instead, never yours."
+          : "The camera is off, so the demo attaches an invented picture instead, never yours."}
+      </AppText>
+      {error ? <InlineNotice kind="error">{error}</InlineNotice> : null}
+      {attached ? (
+        <Button kind="primary" label="Continue" onPress={() => onAttached(attached)} />
+      ) : (
+        <>
+          <Button
+            kind="primary"
+            label="Use a demo photo"
+            pendingLabel="Attaching"
+            pending={pending}
+            onPress={useDemoPhoto}
+          />
+          {extra}
+        </>
+      )}
+    </View>
+  );
+}
+
+function PermissionButtons({ request, primary }: { request(): void; primary: boolean }) {
+  return (
+    <>
+      <Button kind={primary ? "primary" : "secondary"} label="Allow the camera" onPress={request} />
+      <Button kind="secondary" label="Open settings" onPress={() => void Linking.openSettings()} />
+    </>
+  );
+}
+
+/** The live camera. The camera hooks live here so the web demo never loads them. */
+function PhoneStep({ kind, target, onAttached, onClosed }: Props) {
+  const api = useApi();
+  const mode = selfieMode(false, config.demoMode);
+  const [permission, requestPermission] = useCameraPermissions();
+  const camera = useRef<CameraView>(null);
+  const { run, pending, error, setError } = useAttachRunner(onClosed);
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  /** Set after a successful upload and kept until unmount: a second tap must not send a second photo. */
+  const [locked, setLocked] = useState(false);
+  const request = () => void requestPermission();
+
+  if (!permission?.granted) {
+    if (mode === "cameraDemo") {
+      return (
+        <DemoPhotoStep
+          kind={kind}
+          target={target}
+          onAttached={onAttached}
+          {...(onClosed ? { onClosed } : {})}
+          variant="phone"
+          extra={<PermissionButtons request={request} primary={false} />}
+        />
+      );
+    }
+    return (
+      <View style={styles.stack}>
+        <Headline kind={kind} />
+        <AppText variant="body">The camera is off. Allow it to take the photo.</AppText>
+        <PermissionButtons request={request} primary />
+      </View>
+    );
+  }
 
   const takePhoto = () =>
     run(async () => {
@@ -114,58 +206,34 @@ export function SelfieStep({ kind, target, onAttached, onClosed }: Props) {
 
   const usePhoto = () =>
     run(async () => {
-      if (!photo) return;
-      const out =
-        mode === "cameraUpload"
-          ? await uploadSelfie(api, kind, target, await prepareUpload(photo.uri))
-          : await attachDemoSelfie(api, kind, target);
+      if (!photo || locked) return;
+      let resized: string | null = null;
+      let out: SelfieOut;
+      if (mode === "cameraUpload") {
+        const file = await prepareUpload(photo.uri);
+        resized = file.uri;
+        out = await uploadSelfie(api, kind, target, file);
+      } else {
+        out = await attachDemoSelfie(api, kind, target);
+      }
+      setLocked(true);
+      void discardPhoto(photo.uri);
+      if (resized) void discardPhoto(resized);
       onAttached(out.selfie_id);
     });
 
-  const notice = error ? <InlineNotice kind="error">{error}</InlineNotice> : null;
+  const retake = () => {
+    if (photo) void discardPhoto(photo.uri);
+    setError(null);
+    setPhoto(null);
+  };
 
-  if (mode === "demo") {
-    return (
-      <View style={styles.stack}>
-        <AppText variant="h3" role="heading" level={2}>
-          {HEADLINE[kind]}
-        </AppText>
-        {attached ? (
-          <View style={styles.attached} accessibilityLiveRegion="polite">
-            <View style={styles.checkDisc}>
-              <Check size={28} colour={colour.navy} />
-            </View>
-            <AppText variant="bodyStrong">Demo photo attached</AppText>
-          </View>
-        ) : (
-          <DemoFan />
-        )}
-        <AppText variant="body" colour="onNavyMuted">
-          On the phone app this step opens the live camera. The demo attaches an invented picture instead, never
-          yours.
-        </AppText>
-        {notice}
-        {attached ? (
-          <Button kind="primary" label="Continue" onPress={() => onAttached(attached)} />
-        ) : (
-          <Button
-            kind="primary"
-            label="Use a demo photo"
-            pendingLabel="Attaching"
-            pending={pending}
-            onPress={useDemoPhoto}
-          />
-        )}
-      </View>
-    );
-  }
+  const notice = error ? <InlineNotice kind="error">{error}</InlineNotice> : null;
 
   if (photo) {
     return (
       <View style={styles.stack}>
-        <AppText variant="h3" role="heading" level={2}>
-          {HEADLINE[kind]}
-        </AppText>
+        <Headline kind={kind} />
         <View style={styles.frame}>
           <TapedPhoto rotation={-2}>
             <Image
@@ -190,43 +258,30 @@ export function SelfieStep({ kind, target, onAttached, onClosed }: Props) {
           label="Use this photo"
           pendingLabel="Attaching"
           pending={pending}
+          disabled={locked}
           onPress={usePhoto}
         />
-        <Button
-          kind="secondary"
-          label="Retake"
-          disabled={pending}
-          onPress={() => {
-            setError(null);
-            setPhoto(null);
-          }}
-        />
+        <Button kind="secondary" label="Retake" disabled={pending || locked} onPress={retake} />
       </View>
     );
   }
 
   return (
     <View style={styles.stack}>
-      <AppText variant="h3" role="heading" level={2}>
-        {HEADLINE[kind]}
-      </AppText>
-      {permission?.granted ? (
-        <>
-          <View style={styles.viewfinder}>
-            <CameraView ref={camera} style={styles.camera} facing="front" />
-          </View>
-          {notice}
-          <Button kind="primary" label="Take photo" pendingLabel="Taking photo" pending={pending} onPress={takePhoto} />
-        </>
-      ) : (
-        <>
-          <AppText variant="body">The camera is off. Allow it to take the photo.</AppText>
-          <Button kind="primary" label="Allow the camera" onPress={() => void requestPermission()} />
-          <Button kind="secondary" label="Open settings" onPress={() => void Linking.openSettings()} />
-        </>
-      )}
+      <Headline kind={kind} />
+      <View style={styles.viewfinder}>
+        <CameraView ref={camera} style={styles.camera} facing="front" />
+      </View>
+      {notice}
+      <Button kind="primary" label="Take photo" pendingLabel="Taking photo" pending={pending} onPress={takePhoto} />
     </View>
   );
+}
+
+/** The start or finish photo: a demo photo on web, the live camera on the phone. */
+export function SelfieStep(props: Props) {
+  if (isWeb()) return <DemoPhotoStep {...props} variant="web" />;
+  return <PhoneStep {...props} />;
 }
 
 const styles = StyleSheet.create({

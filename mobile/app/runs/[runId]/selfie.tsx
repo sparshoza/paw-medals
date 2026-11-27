@@ -7,7 +7,7 @@ import { asProblem, unwrap } from "../../../src/api/problem";
 import { qk } from "../../../src/api/queries";
 import { SelfieStep } from "../../../src/features/SelfieStep";
 import { isWeb } from "../../../src/platform";
-import { loadRun, saveRun } from "../../../src/run/runStore";
+import { loadRun, saveRun, type RunState } from "../../../src/run/runStore";
 import { useApi } from "../../../src/session/session";
 import { Button } from "../../../src/ui/Button";
 import { InlineNotice } from "../../../src/ui/InlineNotice";
@@ -20,7 +20,21 @@ const UNREACHABLE = "Could not reach the server. Check the connection and try ag
 async function markStartDone(runId: string): Promise<void> {
   try {
     const state = await loadRun(runId);
-    if (state && !state.startSelfieDone) await saveRun(runId, { ...state, startSelfieDone: true });
+    if (state?.startSelfieDone) return;
+    // With nothing stored, a minimal record still stops resume from asking for the photo again.
+    const base: RunState = state ?? {
+      raceSlug: "",
+      dogId: "",
+      startedAt: new Date().toISOString(),
+      mode: isWeb() ? "replay" : "gps",
+      trackId: null,
+      sentCount: 0,
+      points: [],
+      queued: [],
+      acceptedTotal: 0,
+      startSelfieDone: false,
+    };
+    await saveRun(runId, { ...base, startSelfieDone: true });
   } catch {
     // The run is open on the server either way; a missed save only shows this step once more.
   }

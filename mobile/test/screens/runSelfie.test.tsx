@@ -80,3 +80,14 @@ test("Pause and leave returns to the Race tab", async () => {
   await fireEvent.press(await screen.findByRole("button", { name: "Pause and leave" }));
   await waitFor(() => expect(screen.getByText("Race page")).toBeTruthy());
 });
+
+test("with no stored run, start still records the photo so resume does not ask again", async () => {
+  await AsyncStorage.removeItem(`run:${RUN}`);
+  const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
+  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
+  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("Live page")).toBeTruthy();
+  const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
+  expect(saved.startSelfieDone).toBe(true);
+});
