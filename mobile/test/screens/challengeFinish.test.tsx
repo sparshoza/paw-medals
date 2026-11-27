@@ -73,3 +73,12 @@ test("bad-selfie returns to the selfie step with a retake message", async () => 
   expect(await screen.findByRole("button", { name: "Use a demo photo" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Finish the challenge" })).toBeNull();
 });
+
+test("an enrollment that is already finished goes straight to the reward box", async () => {
+  const api = fakeApi({
+    "GET /api/v1/dogs": () => [biscuit],
+    "GET /api/v1/enrollments": () => [{ ...reached, finished_at: "2026-11-28T14:00:00Z" }],
+  });
+  await renderScreen(routes, { initialUrl: `/enrollments/${ENR}/finish`, api, session: live });
+  expect(await screen.findByText("Reward page")).toBeTruthy();
+});

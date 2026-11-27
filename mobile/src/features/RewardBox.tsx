@@ -3,7 +3,7 @@ import { Image, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { router } from "expo-router";
 import { problemMessage } from "../api/messages";
-import { useAuthedImage, type AuthedImageState } from "../api/useAuthedImage";
+import { useAuthedImage, useEndSessionOn401, type AuthedImageState } from "../api/useAuthedImage";
 import { config } from "../config";
 import { shareMessage, fulfilmentItemText } from "../domain/copy";
 import { isWeb } from "../platform";
@@ -19,7 +19,7 @@ import { saveImage, shareImage } from "./share";
 
 type Props =
   | { kind: "challenge"; enrollmentId: string; dogName: string; title: string }
-  | { kind: "race"; runId: string; dogName: string; medalName: string; raceTitle: string };
+  | { kind: "race"; runId: string; dogName: string; medalName: string; raceTitle: string; podium?: boolean };
 
 const UNREACHABLE = "Could not reach the server. Check the connection and try again.";
 const SHARE_FAILED = "The picture could not be shared. Try again.";
@@ -113,8 +113,12 @@ export function RewardBox(props: Props) {
   const printPath = `${base}/print.png`;
   const secondPath = challenge ? `${base}/card.png` : `${base}/podium.png`;
   const print = useAuthedImage(printPath);
-  const second = useAuthedImage(secondPath);
+  // A race only reserves the podium slot when the run is a ranked top three; the print route 404s otherwise.
+  const wantsSecond = challenge || props.podium === true;
+  const second = useAuthedImage(wantsSecond ? secondPath : null);
+  const endSession = useEndSessionOn401();
   const busy = useRef(false);
+  const [sharing, setSharing] = useState<string | null>(null);
   const [note, setNote] = useState<{ kind: "info" | "error"; text: string } | null>(null);
 
   const subject = props.kind === "challenge" ? props.title : props.raceTitle;
@@ -126,32 +130,38 @@ export function RewardBox(props: Props) {
   const printBroken =
     (print.status === "missing" && !printHidden) || print.status === "error";
   const secondReady = second.status === "ready";
-  const secondShown = challenge ? second.status !== "missing" && second.status !== "error" : second.status === "loading" || secondReady;
+  const secondShown = wantsSecond && (challenge ? second.status !== "missing" && second.status !== "error" : second.status === "loading" || secondReady);
 
-  async function run(work: () => Promise<void>) {
+  async function run(key: string, work: () => Promise<void>) {
     if (busy.current || !token) return;
     busy.current = true;
+    setSharing(key);
     setNote(null);
     try {
       await work();
-    } catch {
-      setNote({ kind: "error", text: SHARE_FAILED });
+    } catch (e) {
+      // An ended session sends the visitor to the start; any other failure is a retryable note.
+      if (!endSession(e)) setNote({ kind: "error", text: SHARE_FAILED });
     } finally {
       busy.current = false;
+      setSharing(null);
     }
   }
-  const share = (path: string, filename: string) =>
-    run(async () => {
+  // The loaded copy is passed along, so nothing is fetched between the tap and the share sheet.
+  const share = (key: string, path: string, uri: string | undefined, filename: string) =>
+    run(key, async () => {
       if (!token) return;
-      const out = await shareImage({ path, token, filename, message });
+      const out = await shareImage({ path, token, filename, message, ...(uri ? { uri } : {}) });
       if (out === "downloaded") setNote({ kind: "info", text: SAVED });
     });
   const save = () =>
-    run(async () => {
+    run("save", async () => {
       if (!token) return;
-      await saveImage(printPath, `${dog}-finish-photo.png`, token);
+      await saveImage(printPath, `${dog}-finish-photo.png`, token, print.status === "ready" ? print.uri : undefined);
       setNote({ kind: "info", text: SAVED });
     });
+  const printUri = print.status === "ready" ? print.uri : undefined;
+  const secondUri = second.status === "ready" ? second.uri : undefined;
 
   const secondLabel = challenge ? "Share the card" : "Share the podium print";
   const secondFile = challenge ? `${dog}-reward-card.png` : `${dog}-podium-print.png`;
@@ -219,13 +229,29 @@ export function RewardBox(props: Props) {
         <Button
           kind="primary"
           label="Share the photo"
-          disabled={print.status !== "ready"}
-          onPress={() => void share(printPath, `${dog}-finish-photo.png`)}
+          pendingLabel="Sharing"
+          pending={sharing === "print"}
+          disabled={print.status !== "ready" || sharing !== null}
+          onPress={() => void share("print", printPath, printUri, `${dog}-finish-photo.png`)}
         />
         {secondReady ? (
-          <Button kind="secondary" label={secondLabel} onPress={() => void share(secondPath, secondFile)} />
+          <Button
+            kind="secondary"
+            label={secondLabel}
+            pendingLabel="Sharing"
+            pending={sharing === "second"}
+            disabled={sharing !== null}
+            onPress={() => void share("second", secondPath, secondUri, secondFile)}
+          />
         ) : null}
-        {web && print.status === "ready" ? <Button kind="secondary" label="Save" onPress={() => void save()} /> : null}
+        {web && print.status === "ready" ? <Button
+            kind="secondary"
+            label="Save"
+            pendingLabel="Saving"
+            pending={sharing === "save"}
+            disabled={sharing !== null}
+            onPress={() => void save()}
+          /> : null}
       </View>
     </View>
   );

@@ -1,4 +1,5 @@
-import { fakeApi } from "../../test/fakeApi";
+import { endsSession } from "../api/images.types";
+import { fakeApi, problemResponse } from "../../test/fakeApi";
 import { saveImage, shareImage } from "./share.web";
 
 jest.mock("../config", () => ({ config: { apiUrl: "http://api.test", demoUrl: "https://demo.test" } }));
@@ -81,4 +82,37 @@ test("saveImage downloads the file", async () => {
   await saveImage(PATH, "save.png", "tok");
   expect(anchor.download).toBe("save.png");
   expect(anchor.click).toHaveBeenCalledTimes(1);
+});
+
+test("a loaded copy is shared with no new API request", async () => {
+  const api = fakeApi({});
+  const local = jest.fn(async () => png());
+  global.fetch = ((input: RequestInfo | URL) => (String(input).startsWith("blob:") ? local() : api.fetch(input))) as typeof fetch;
+  const share = jest.fn().mockResolvedValue(undefined);
+  setGlobal("navigator", { share, canShare: () => true });
+  const out = await shareImage({ path: PATH, token: "tok", filename: "a.png", message: MESSAGE, uri: "blob:loaded" });
+  expect(out).toBe("shared");
+  expect(api.calls).toHaveLength(0);
+  expect(share).toHaveBeenCalledTimes(1);
+});
+
+test("a 401 surfaces as a typed error with the token it was sent with", async () => {
+  global.fetch = fakeApi({ [ROUTE]: () => problemResponse(401, "session-expired") }).fetch;
+  const err = await shareImage({ path: PATH, token: "tok", filename: "a.png", message: MESSAGE }).catch((e) => e);
+  expect(endsSession(err)).toBe(true);
+  expect(err.token).toBe("tok");
+});
+
+test("the download frees its object URL after the click, not before", async () => {
+  jest.useFakeTimers();
+  try {
+    global.fetch = fakeApi({ [ROUTE]: png }).fetch;
+    fakeDocument();
+    await saveImage(PATH, "save.png", "tok");
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    jest.runAllTimers();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });

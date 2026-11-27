@@ -1,6 +1,6 @@
 import { cacheDirectory, deleteAsync, downloadAsync, readAsStringAsync } from "expo-file-system/legacy";
 import { config } from "../config";
-import { missingFor, type AuthedImage } from "./images.types";
+import { ImageRequestError, missingFor, type AuthedImage } from "./images.types";
 
 export type { AuthedImage, MissingImage } from "./images.types";
 
@@ -19,15 +19,22 @@ async function problemType(uri: string): Promise<unknown> {
 export async function loadAuthedImage(path: string, token: string): Promise<AuthedImage> {
   counter += 1;
   const target = `${cacheDirectory ?? ""}reward-${Date.now()}-${counter}.png`;
-  const res = await downloadAsync(`${config.apiUrl}${path}`, target, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  let res;
+  try {
+    res = await downloadAsync(`${config.apiUrl}${path}`, target, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch (e) {
+    await deleteAsync(target, { idempotent: true }).catch(() => {});
+    throw e;
+  }
   if (res.status >= 200 && res.status < 300) return { uri: res.uri };
   // A failed download still writes the problem body, which names the reason.
-  const missing = missingFor(res.status, await problemType(res.uri));
+  const type = await problemType(res.uri);
   await deleteAsync(res.uri, { idempotent: true }).catch(() => {});
+  const missing = missingFor(res.status, type);
   if (missing) return { missing };
-  throw new Error(`Image request failed with status ${res.status}`);
+  throw new ImageRequestError(res.status, type, token);
 }
 
 export function releaseAuthedImage(uri: string): void {

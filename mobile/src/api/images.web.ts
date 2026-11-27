@@ -1,5 +1,5 @@
 import { config } from "../config";
-import { missingFor, type AuthedImage, type MissingImage } from "./images.types";
+import { ImageRequestError, missingFor, type AuthedImage, type MissingImage } from "./images.types";
 
 export type { AuthedImage, MissingImage } from "./images.types";
 
@@ -8,9 +8,10 @@ export async function fetchAuthedBlob(path: string, token: string): Promise<{ bl
   const res = await fetch(`${config.apiUrl}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (res.ok) return { blob: await res.blob() };
   const body: unknown = await res.json().catch(() => null);
-  const missing = missingFor(res.status, (body as { type?: unknown } | null)?.type);
+  const type = (body as { type?: unknown } | null)?.type;
+  const missing = missingFor(res.status, type);
   if (missing) return { missing };
-  throw new Error(`Image request failed with status ${res.status}`);
+  throw new ImageRequestError(res.status, type, token);
 }
 
 /** Web: fetch with the bearer header and hand back an object URL. Release it with `releaseAuthedImage`. */

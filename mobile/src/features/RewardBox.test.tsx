@@ -1,5 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { isWeb } from "../platform";
 import { fakeApi, problemResponse } from "../../test/fakeApi";
 import { session } from "../../test/fixtures";
@@ -44,8 +44,8 @@ afterEach(() => {
 async function show(api: ReturnType<typeof fakeApi>, box: Parameters<typeof RewardBox>[0]) {
   global.fetch = api.fetch;
   return renderScreen(
-    { index: () => <RewardBox {...box} />, desk: () => null },
-    { initialUrl: "/", api, session: live },
+    { box: () => <RewardBox {...box} />, desk: () => null, index: () => <Text>Landing</Text> },
+    { initialUrl: "/box", api, session: live },
   );
 }
 
@@ -57,6 +57,7 @@ const race = {
   medalName: "November 5K Medal",
   raceTitle: "Dog 5K, Nov 27 to Dec 3",
 } as const;
+const podiumRace = { ...race, podium: true } as const;
 
 const CHALLENGE_ROUTES = {
   "GET /api/v1/enrollments/:id/reward/print.png": png,
@@ -97,7 +98,7 @@ test("placeholders hold the aspect ratios and the shipping line links to the des
 
 test("the podium placeholder is square", async () => {
   const api = fakeApi({ "GET /api/v1/runs/:id/print.png": png, "GET /api/v1/runs/:id/podium.png": png });
-  await show(api, race);
+  await show(api, podiumRace);
   expect(StyleSheet.flatten(screen.getByTestId("reward-podium-box").props.style)?.aspectRatio).toBe(1);
   await screen.findByText("Podium print");
 });
@@ -111,6 +112,7 @@ test("challenge buttons: share the photo, share the card, save on web", async ()
   expect(shareImage).toHaveBeenCalledWith({
     path: `/api/v1/enrollments/${ENR}/reward/print.png`,
     token: "test-token",
+    uri: expect.stringMatching(/^blob:img-/),
     filename: "biscuit-finish-photo.png",
     message: "Biscuit finished the 100 Mile Challenge. Paw Medals https://demo.test",
   });
@@ -128,7 +130,7 @@ test("race box: a 404 on the podium print shows no podium item and no error", as
     "GET /api/v1/runs/:id/print.png": png,
     "GET /api/v1/runs/:id/podium.png": () => problemResponse(404, "not-found"),
   });
-  await show(api, race);
+  await show(api, podiumRace);
   await screen.findByLabelText(RACE_ALT);
   expect(screen.getByText("November 5K Medal")).toBeTruthy();
   expect(screen.getByText("Framed finish photo")).toBeTruthy();
@@ -140,7 +142,7 @@ test("race box: a 404 on the podium print shows no podium item and no error", as
 
 test("race box: a podium print adds its item and share button", async () => {
   const api = fakeApi({ "GET /api/v1/runs/:id/print.png": png, "GET /api/v1/runs/:id/podium.png": png });
-  await show(api, race);
+  await show(api, podiumRace);
   expect(await screen.findByText("Podium print")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Share the podium print" })).toBeTruthy();
 });
@@ -149,7 +151,6 @@ test("reward-unavailable on the print shows the missing-print line with a retry"
   let tries = 0;
   const api = fakeApi({
     "GET /api/v1/runs/:id/print.png": () => (++tries === 1 ? problemResponse(404, "reward-unavailable") : png()),
-    "GET /api/v1/runs/:id/podium.png": () => problemResponse(404, "not-found"),
   });
   await show(api, race);
   expect(
@@ -166,4 +167,22 @@ test("leaving the box frees the object URLs", async () => {
   await screen.findByLabelText(PRINT_ALT);
   await view.unmount();
   expect(revoke).toHaveBeenCalledTimes(2);
+});
+
+test("a race that is not a top three never asks for or reserves the podium print", async () => {
+  const api = fakeApi({ "GET /api/v1/runs/:id/print.png": png });
+  await show(api, race);
+  await screen.findByLabelText(RACE_ALT);
+  expect(screen.queryByTestId("reward-podium-box")).toBeNull();
+  expect(api.calls.map((c) => c.path)).toEqual([`/api/v1/runs/${RUN}/print.png`]);
+});
+
+test("an ended session on an image request ends the session instead of offering a retry", async () => {
+  const api = fakeApi({
+    "GET /api/v1/enrollments/:id/reward/print.png": () => problemResponse(401, "session-expired"),
+    "GET /api/v1/enrollments/:id/reward/card.png": () => problemResponse(401, "session-expired"),
+  });
+  await show(api, challenge);
+  expect(await screen.findByText("Landing")).toBeTruthy();
+  expect(screen.queryByText("Could not reach the server. Check the connection and try again.")).toBeNull();
 });

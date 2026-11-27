@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { problemMessage } from "../../../src/api/messages";
 import { asProblem, unwrap } from "../../../src/api/problem";
@@ -34,6 +34,9 @@ function Body({ id }: { id: string }) {
   const dogName = dogs.data?.find((d) => d.id === enrollment?.dog_id)?.name ?? "Your dog";
   const reward = { pathname: "/enrollments/[enrollmentId]/reward", params: { enrollmentId: id } } as const;
   const stamps = { pathname: "/enrollments/[enrollmentId]", params: { enrollmentId: id } } as const;
+
+  // Already finished (a second visit, a stale link): the box is the place to be.
+  if (enrollment?.finished_at) return <Redirect href={reward} />;
 
   async function finish() {
     if (busy.current || !selfieId) return;
