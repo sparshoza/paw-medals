@@ -1,5 +1,5 @@
 import type { components } from "../api/schema";
-import { boardOrder, raceAction, raceWeekLabel, resultView, runFor, standingLine } from "./race";
+import { boardOrder, distanceLabel, raceAction, raceEndedLabel, raceWeekLabel, resultView, runFor, standingLine } from "./race";
 
 type RunSummary = components["schemas"]["RunSummary"];
 type RunOut = components["schemas"]["RunOut"];
@@ -95,5 +95,16 @@ describe("resultView", () => {
       "rejected",
     );
     expect(resultView(runOut({ status: "flagged", flags: ["teleport"] }))).toBe("held");
+  });
+});
+
+describe("race labels", () => {
+  test("the ended label names the last open day", () => {
+    expect(raceEndedLabel("2026-11-27T05:00:00Z")).toBe("Race week ended Thu Nov 26");
+  });
+
+  test("distance reads in kilometres", () => {
+    expect(distanceLabel(5000)).toBe("5K");
+    expect(distanceLabel(10500)).toBe("10.5K");
   });
 });

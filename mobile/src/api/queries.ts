@@ -105,9 +105,10 @@ export function useRun(id: string) {
   });
 }
 
-export function useLeaderboard(slug: string, board: Board) {
+/** `wanted` lets a caller hold the read back (for example a standing that only a ranked run needs). */
+export function useLeaderboard(slug: string, board: Board, wanted = true) {
   const api = useApi();
-  const enabled = useEnabled();
+  const enabled = useEnabled() && wanted;
   return useQuery({
     queryKey: qk.leaderboard(slug, board),
     enabled,

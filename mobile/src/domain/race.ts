@@ -8,7 +8,7 @@ type RunOut = components["schemas"]["RunOut"];
 export type Board = "overall" | Division | "senior";
 
 /** The window end is exclusive, so the last open day is the day of `window_end - 1 s`. */
-export function raceWeekLabel(windowEndIso: string): string {
+function lastDayText(windowEndIso: string): string {
   const last = new Date(Date.parse(windowEndIso) - 1000);
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
@@ -17,7 +17,22 @@ export function raceWeekLabel(windowEndIso: string): string {
     day: "numeric",
   }).formatToParts(last);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `Race week, open through ${get("weekday")} ${get("month")} ${get("day")}`;
+  return `${get("weekday")} ${get("month")} ${get("day")}`;
+}
+
+export function raceWeekLabel(windowEndIso: string): string {
+  return `Race week, open through ${lastDayText(windowEndIso)}`;
+}
+
+/** For a race that has closed: the same last day, in the past tense. */
+export function raceEndedLabel(windowEndIso: string): string {
+  return `Race week ended ${lastDayText(windowEndIso)}`;
+}
+
+/** "5K" for 5,000 m; a distance that is not whole kilometres keeps one decimal. */
+export function distanceLabel(distanceM: number): string {
+  const km = distanceM / 1000;
+  return `${Number.isInteger(km) ? km : km.toFixed(1)}K`;
 }
 
 export function runFor(
