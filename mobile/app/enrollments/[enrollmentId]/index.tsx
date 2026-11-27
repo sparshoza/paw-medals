@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -127,7 +127,7 @@ function Shortcut({
   );
 }
 
-function Detail({ id }: { id: string }) {
+function Detail({ id, walkActions }: { id: string; walkActions: ReactNode }) {
   const list = useEnrollments();
   const detail = useEnrollment(id);
   const dogs = useDogs();
@@ -166,6 +166,7 @@ function Detail({ id }: { id: string }) {
           />
         </View>
         <AppText variant="body">Up to 10 miles count per day</AppText>
+        {walkActions}
         {!finished && !reached ? (
           config.demoMode ? (
             isPersona ? (
@@ -204,19 +205,19 @@ export default function StampCardDetail() {
   // At the goal the card's own button is the next step; walking more adds nothing to this card.
   const atGoal = identity !== undefined && progress >= identity.goal_m;
   return (
-    <Screen
-      ground="light"
-      title={ROUTE_TITLES["/enrollments/[enrollmentId]"]}
-      bottom={
-        dog && !atGoal ? (
-          <View style={styles.stack}>
-            <Button kind="primary" label="Start a walk" onPress={() => router.push("/walks/track")} />
-            <Button kind="secondary" label="Add a walk by hand" onPress={() => router.push("/walks/new")} />
-          </View>
-        ) : undefined
-      }
-    >
-      <Detail id={String(enrollmentId)} />
+    // In flow under the card, not pinned: pinned buttons covered the demo shortcut card.
+    <Screen ground="light" title={ROUTE_TITLES["/enrollments/[enrollmentId]"]}>
+      <Detail
+        id={String(enrollmentId)}
+        walkActions={
+          dog && !atGoal ? (
+            <View style={styles.stack}>
+              <Button kind="primary" label="Start a walk" onPress={() => router.push("/walks/track")} />
+              <Button kind="secondary" label="Add a walk by hand" onPress={() => router.push("/walks/new")} />
+            </View>
+          ) : null
+        }
+      />
     </Screen>
   );
 }
