@@ -17,6 +17,8 @@ export const qk = {
   races: (state: "open" | "past") => ["races", state] as const,
   runs: () => ["runs"] as const,
   run: (id: string) => ["runs", id] as const,
+  /** Every board of every race: what a finish or a review changes. */
+  leaderboards: () => ["leaderboard"] as const,
   leaderboard: (slug: string, board: Board) => ["leaderboard", slug, board] as const,
   flaggedRuns: () => ["flagged-runs"] as const,
   fulfilment: () => ["fulfilment"] as const,

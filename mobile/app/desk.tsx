@@ -165,7 +165,7 @@ export default function ReviewDesk() {
     return Promise.all([
       client.invalidateQueries({ queryKey: qk.flaggedRuns() }),
       client.invalidateQueries({ queryKey: qk.runs() }),
-      client.invalidateQueries({ queryKey: ["leaderboard"] }),
+      client.invalidateQueries({ queryKey: qk.leaderboards() }),
       client.invalidateQueries({ queryKey: qk.fulfilment() }),
     ]);
   }

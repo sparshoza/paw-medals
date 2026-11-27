@@ -64,7 +64,11 @@ export default function RunSelfie() {
     setRetry(null);
     try {
       unwrap(await api.POST("/api/v1/runs/{run_id}/finish", { params: { path: { run_id: runId } } }));
-      await client.invalidateQueries({ queryKey: qk.runs() });
+      // The result reads the standing and podium from the boards, which now hold this run.
+      await Promise.all([
+        client.invalidateQueries({ queryKey: qk.runs() }),
+        client.invalidateQueries({ queryKey: qk.leaderboards() }),
+      ]);
       router.replace(result);
     } catch (e) {
       const problem = asProblem(e);
