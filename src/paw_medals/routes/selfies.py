@@ -16,7 +16,7 @@ from paw_medals.db import get_db
 from paw_medals.models import Enrollment, Race, Run, Sandbox, Selfie
 from paw_medals.problems import ProblemError, problem
 from paw_medals.races.service import accept_until
-from paw_medals.routes.challenges import _own_enrollment
+from paw_medals.routes.challenges import own_enrollment
 from paw_medals.routes.races import own_run_locked
 from paw_medals.sandbox.auth import count_write, current_sandbox, get_now
 from paw_medals.storage.blobs import BlobStore, get_blob_store
@@ -105,7 +105,7 @@ def _open_run(db: Session, sandbox: Sandbox, run_id: uuid.UUID, now: datetime) -
 
 
 def _open_enrollment(db: Session, sandbox: Sandbox, enrollment_id: uuid.UUID) -> Enrollment:
-    enrollment = _own_enrollment(db, sandbox, enrollment_id)
+    enrollment = own_enrollment(db, sandbox, enrollment_id)
     if enrollment.finished_at is not None:
         raise _no_session()
     return enrollment

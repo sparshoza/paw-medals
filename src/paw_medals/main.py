@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from paw_medals.problems import ProblemError, problem, problem_error_handler
 from paw_medals.routes import (
+    admin,
     challenges,
     dogs,
     leaderboards,
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
     application.include_router(leaderboards.router, prefix="/api/v1")
     application.include_router(selfies.router, prefix="/api/v1")
     application.include_router(rewards.router, prefix="/api/v1")
+    application.include_router(admin.router, prefix="/api/v1")
 
     @application.get("/api/v1/health")
     def health() -> dict[str, str]:

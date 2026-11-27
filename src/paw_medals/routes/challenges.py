@@ -51,7 +51,7 @@ def _out(db: Session, enrollment: Enrollment, goal_m: int) -> EnrollmentOut:
     )
 
 
-def _own_enrollment(db: Session, sandbox: Sandbox, enrollment_id: uuid.UUID) -> Enrollment:
+def own_enrollment(db: Session, sandbox: Sandbox, enrollment_id: uuid.UUID) -> Enrollment:
     enrollment = db.scalars(
         select(Enrollment).where(
             Enrollment.id == enrollment_id, Enrollment.sandbox_id == sandbox.id
@@ -156,7 +156,7 @@ def get_enrollment(
     sandbox: Sandbox = Depends(current_sandbox),
     db: Session = Depends(get_db),
 ) -> EnrollmentOut:
-    enrollment = _own_enrollment(db, sandbox, enrollment_id)
+    enrollment = own_enrollment(db, sandbox, enrollment_id)
     goal_m = db.scalar(select(Challenge.goal_m).where(Challenge.id == enrollment.challenge_id))
     return _out(db, enrollment, int(goal_m or 0))
 
@@ -170,7 +170,7 @@ def finish(
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> EnrollmentOut:
-    enrollment = _own_enrollment(db, sandbox, enrollment_id)
+    enrollment = own_enrollment(db, sandbox, enrollment_id)
     if enrollment.finished_at is not None:
         raise ProblemError(
             409, "already-finished", "Already finished", "This challenge is already finished."

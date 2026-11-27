@@ -91,6 +91,7 @@ class Enrollment(Base):
     finish_selfie_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("selfies.id", ondelete="SET NULL", use_alter=True, name="fk_enrollment_selfie")
     )
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Walk(Base):
@@ -144,6 +145,7 @@ class Run(Base):
     elapsed_s: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16), default="open")
     flags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Selfie(Base):

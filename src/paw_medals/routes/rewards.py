@@ -19,7 +19,7 @@ from paw_medals.rewards.render import (
     render_podium_print,
     render_reward_card,
 )
-from paw_medals.routes.challenges import _own_enrollment
+from paw_medals.routes.challenges import own_enrollment
 from paw_medals.routes.leaderboards import visible_ranked_runs
 from paw_medals.sandbox.auth import current_sandbox
 from paw_medals.storage.blobs import BlobStore, get_blob_store
@@ -40,7 +40,7 @@ def _not_found(what: str) -> ProblemError:
 def _finished_enrollment(
     db: Session, sandbox: Sandbox, enrollment_id: uuid.UUID
 ) -> tuple[Dog, Challenge, date, Selfie | None]:
-    enrollment = _own_enrollment(db, sandbox, enrollment_id)
+    enrollment = own_enrollment(db, sandbox, enrollment_id)
     if enrollment.finished_at is None:
         raise ProblemError(
             409, "not-finished", "Not finished", "Rewards unlock once the challenge is finished."
