@@ -3,6 +3,7 @@
 Flat colours only: no gradients, glows or shadows.
 """
 
+import functools
 import io
 from datetime import date
 from pathlib import Path
@@ -23,12 +24,34 @@ MILE_M = 1609.344
 Font = ImageFont.FreeTypeFont | ImageFont.ImageFont
 
 
-def load_font(family: str, size: int) -> Font:
-    """`assets/<family>.ttf` when present, else Pillow's built-in scalable font."""
+REGULAR = 400
+MEDIUM = 500
+BOLD = 700
+
+
+@functools.lru_cache(maxsize=128)
+def load_font(family: str, size: int, weight: int = REGULAR) -> Font:
+    """`assets/<family>.ttf` at `weight` when present, else Pillow's built-in scalable font.
+
+    The bundled fonts are variable fonts: the weight axis is set (clamped to its range) and
+    every other axis stays at its default.
+    """
     path = ASSETS / f"{family}.ttf"
-    if path.is_file():
-        return ImageFont.truetype(str(path), size)
-    return ImageFont.load_default(size=size)
+    if not path.is_file():
+        return ImageFont.load_default(size=size)
+    font = ImageFont.truetype(str(path), size)
+    try:
+        axes = font.get_variation_axes()  # type: ignore[no-untyped-call]
+    except (OSError, AttributeError):
+        return font
+    values: list[float] = []
+    for axis in axes:
+        if axis["name"] in (b"Weight", "Weight"):
+            values.append(float(min(max(weight, axis["minimum"]), axis["maximum"])))
+        else:
+            values.append(float(axis["default"]))
+    font.set_variation_by_axes(values)  # type: ignore[no-untyped-call]
+    return font
 
 
 def _width(draw: ImageDraw.ImageDraw, text: str, font: Font) -> int:
@@ -62,14 +85,19 @@ def caption_for(dog_name: str, title: str) -> str:
 
 
 def fit_caption(
-    draw: ImageDraw.ImageDraw, text: str, max_width: int, size: int, family: str = "Caveat"
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    max_width: int,
+    size: int,
+    family: str = "Caveat",
+    weight: int = BOLD,
 ) -> tuple[str, Font]:
     """Shrink the font until the text fits, then truncate as a last resort."""
     min_size = 28
-    font = load_font(family, size)
+    font = load_font(family, size, weight)
     while _width(draw, text, font) > max_width and size > min_size:
         size -= 4
-        font = load_font(family, size)
+        font = load_font(family, size, weight)
     while _width(draw, text, font) > max_width and len(text) > 4:
         text = text[:-4].rstrip() + "..."
     return text, font
@@ -119,12 +147,12 @@ def render_reward_card(dog_name: str, title: str, distance_label: str, finished_
     draw = ImageDraw.Draw(canvas)
     draw.rounded_rectangle((60, 60, 1140, 740), radius=40, fill=MARIGOLD)
     draw.rectangle((60, 60, 1140, 150), fill=COBALT)
-    _text_centered(draw, 600, 78, "FINISHER", load_font("BricolageGrotesque", 56), WHITE)
-    name, name_font = fit_caption(draw, dog_name, 960, 150, "BricolageGrotesque")
+    _text_centered(draw, 600, 78, "FINISHER", load_font("BricolageGrotesque", 56, BOLD), WHITE)
+    name, name_font = fit_caption(draw, dog_name, 960, 150, "BricolageGrotesque", BOLD)
     _text_centered(draw, 600, 210, name, name_font, NAVY)
-    heading, heading_font = fit_caption(draw, title, 960, 64, "Inter")
+    heading, heading_font = fit_caption(draw, title, 960, 64, "Inter", MEDIUM)
     _text_centered(draw, 600, 410, heading, heading_font, NAVY)
-    badge_font = load_font("BricolageGrotesque", 72)
+    badge_font = load_font("BricolageGrotesque", 72, BOLD)
     badge_w = _width(draw, distance_label, badge_font) + 100
     draw.rounded_rectangle((600 - badge_w // 2, 520, 600 + badge_w // 2, 630), radius=55, fill=NAVY)
     _text_centered(draw, 600, 530, distance_label, badge_font, YELLOW)
@@ -158,14 +186,16 @@ def render_podium_print(
     """1200x1200 podium print: big place, dog, race and finishing time."""
     canvas = Image.new("RGB", (1200, 1200), COBALT)
     draw = ImageDraw.Draw(canvas)
-    _text_centered(draw, 600, 90, "PODIUM", load_font("BricolageGrotesque", 72), WHITE)
+    _text_centered(draw, 600, 90, "PODIUM", load_font("BricolageGrotesque", 72, BOLD), WHITE)
     draw.ellipse((300, 220, 900, 820), fill=YELLOW)
     place = _ordinal(rank)
-    place_font = load_font("BricolageGrotesque", 260)
+    place_font = load_font("BricolageGrotesque", 260, BOLD)
     _text_centered(draw, 600, 420, place, place_font, NAVY)
-    name, name_font = fit_caption(draw, dog_name, 1000, 110, "BricolageGrotesque")
+    name, name_font = fit_caption(draw, dog_name, 1000, 110, "BricolageGrotesque", BOLD)
     _text_centered(draw, 600, 850, name, name_font, WHITE)
-    race, race_font = fit_caption(draw, f"{race_title}, {board_label(board)}", 1040, 52, "Inter")
+    race, race_font = fit_caption(
+        draw, f"{race_title}, {board_label(board)}", 1040, 52, "Inter", REGULAR
+    )
     _text_centered(draw, 600, 990, race, race_font, WHITE)
     _text_centered(draw, 600, 1070, format_elapsed(elapsed_s), load_font("Inter", 64), YELLOW)
     return _png(canvas)

@@ -84,3 +84,27 @@ def test_card_is_flat_palette() -> None:
     colours = {c for _, c in img.getcolors(maxcolors=1_000_000) or []}
     assert img.getpixel((2, 2)) == (0x1C, 0x1F, 0x3B)
     assert (0xFF, 0xA6, 0x3D) in colours
+
+
+def test_bundled_fonts_load_and_heading_is_bold() -> None:
+    from PIL import ImageFont
+
+    from paw_medals.rewards.render import ASSETS, BOLD, REGULAR, load_font
+
+    for family in ("BricolageGrotesque", "Inter", "Caveat"):
+        assert (ASSETS / f"{family}.ttf").is_file()
+        assert (ASSETS / f"OFL-{family}.txt").is_file()
+        font = load_font(family, 64)
+        assert isinstance(font, ImageFont.FreeTypeFont)
+        assert font.get_variation_axes()
+
+    heading = load_font("BricolageGrotesque", 120, BOLD)
+    light = load_font("BricolageGrotesque", 120, REGULAR)
+    assert heading is load_font("BricolageGrotesque", 120, BOLD)
+
+    def ink(font: ImageFont.FreeTypeFont) -> int:
+        img = Image.new("L", (900, 200), 0)
+        ImageDraw.Draw(img).text((10, 10), "FINISHER", font=font, fill=255)
+        return sum(img.histogram()[128:])
+
+    assert ink(heading) > ink(light)
