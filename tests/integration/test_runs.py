@@ -171,8 +171,9 @@ def test_senior_frozen_on_window_start_date(
     # Turns eight the day after the window opens, so not senior for this race.
     body = dog_body(birthdate="2018-11-22")
     dog = client.post("/api/v1/dogs", json=body, headers=headers).json()
-    _set_clock(client, RUN_START)
+    _set_clock(client, datetime(2026, 11, 22, 12, 0, tzinfo=UTC))  # after the birthday
     run = client.post(f"{RACES}/{SLUG}/runs", json={"dog_id": dog["id"]}, headers=headers)
+    assert run.status_code == 201, run.text
     assert run.json()["senior"] is False
 
 
@@ -263,6 +264,24 @@ def test_point_count_limits_422(client: TestClient, headers: Headers, start_run:
     point = {"t": "2026-11-21T14:00:00Z", "lat": 1, "lon": 1}
     assert _post_points(client, headers, run["id"], []).status_code == 422
     assert _post_points(client, headers, run["id"], [point] * 5001).status_code == 422
+
+
+def test_per_run_point_cap(
+    client: TestClient, headers: Headers, db: Session, start_run: StartRun
+) -> None:
+    run = start_run()
+    stored = _stored(db, run["id"])
+    base = TRACK_START
+    stored.points = [
+        {"t": (base + timedelta(seconds=i)).isoformat(), "lat": 1.0, "lon": 1.0}
+        for i in range(50000)
+    ]
+    db.flush()
+    over = base + timedelta(seconds=50000)
+    bad = _post_points(client, headers, run["id"], [{"t": over.isoformat(), "lat": 1, "lon": 1}])
+    assert (bad.status_code, bad.json()["type"]) == (422, "too-many-points")
+    resend = _post_points(client, headers, run["id"], [{"t": base.isoformat(), "lat": 1, "lon": 1}])
+    assert (resend.status_code, resend.json()) == (200, {"accepted": 0})
 
 
 def test_offset_timestamps_are_stored_as_utc(

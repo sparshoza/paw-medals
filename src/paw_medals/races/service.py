@@ -46,12 +46,13 @@ def judge(
     points: Sequence[TrackPoint], required_distance_m: int, has_both_selfies: bool
 ) -> Verdict:
     result = validate_track(points, required_distance_m)
-    flags = sorted(f.value for f in result.flags)
+    flags = {f.value for f in result.flags}
     if not has_both_selfies:
-        flags.append(FLAG_MISSING_SELFIE)
+        flags.add(FLAG_MISSING_SELFIE)
+    flags_sorted = sorted(flags)
     return Verdict(
-        status="flagged" if flags else "ranked",
+        status="flagged" if flags_sorted else "ranked",
         distance_m=result.distance_m,
         elapsed_s=result.elapsed_s,
-        flags=flags,
+        flags=flags_sorted,
     )

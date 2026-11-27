@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field
 
 MAX_POINTS_PER_REQUEST = 5000
+MAX_POINTS_PER_RUN = 50000
 
 
 class RaceOut(BaseModel):

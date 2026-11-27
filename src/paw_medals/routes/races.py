@@ -16,7 +16,14 @@ from paw_medals.models import Dog, Race, Run, Sandbox, Selfie
 from paw_medals.problems import ProblemError
 from paw_medals.races.service import accept_until, from_stored, judge, merge_points
 from paw_medals.sandbox.auth import count_write, current_sandbox, get_now
-from paw_medals.schemas.races import PointsIn, PointsOut, RaceOut, RunOut, StartRunIn
+from paw_medals.schemas.races import (
+    MAX_POINTS_PER_RUN,
+    PointsIn,
+    PointsOut,
+    RaceOut,
+    RunOut,
+    StartRunIn,
+)
 
 router = APIRouter(tags=["races"])
 
@@ -41,7 +48,9 @@ def _run_out(run: Run) -> RunOut:
 
 
 def _own_open_run(db: Session, sandbox: Sandbox, run_id: uuid.UUID) -> Run:
-    run = db.scalars(select(Run).where(Run.id == run_id, Run.sandbox_id == sandbox.id)).first()
+    run = db.scalars(
+        select(Run).where(Run.id == run_id, Run.sandbox_id == sandbox.id).with_for_update()
+    ).first()
     if run is None:
         raise _not_found("run")
     if run.status != "open":
@@ -146,7 +155,15 @@ def add_points(
             "Points must fall between the run start and two hours after the race window.",
         )
     before = len(run.points or [])
-    run.points = merge_points(run.points or [], incoming)
+    merged = merge_points(run.points or [], incoming)
+    if len(merged) > MAX_POINTS_PER_RUN:
+        raise ProblemError(
+            422,
+            "too-many-points",
+            "Too many points",
+            f"A run can store at most {MAX_POINTS_PER_RUN} points.",
+        )
+    run.points = merged
     db.flush()
     return PointsOut(accepted=len(run.points) - before)
 
