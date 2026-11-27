@@ -5,6 +5,7 @@ export const SIGNAL_LOST_MS = 20000;
 export const MAX_ACCURACY_M = 50;
 export const MIN_FIX_SPACING_MS = 3000;
 export const HEARTBEAT_MS = 30000;
+export const HEARTBEAT_MAX_MS = 120000;
 export const FLUSH_POINTS = 20;
 export const FLUSH_MS = 30000;
 
@@ -30,10 +31,17 @@ export function keepFix(fix: Fix, last: Fix | null, startedAt: number): boolean 
   return true;
 }
 
-/** The last position again at `nowMs`, once 30 s have passed with no point. */
-export function heartbeat(last: Fix, nowMs: number, lastFixAtMs: number): Fix | null {
-  if (nowMs - lastFixAtMs < HEARTBEAT_MS) return null;
-  return { ...last, t: nowMs };
+/**
+ * The last real fix again, for a phone that stops reporting while the dog stands still.
+ * `sinceFixMs` is monotonic time since that fix arrived, so the point is stamped on the fix
+ * clock (`last.t + sinceFixMs`), never the wall clock. One every 30 s, and only for 2 minutes
+ * after the last real fix: a longer silence is a real gap and must reach the server as one.
+ */
+export function heartbeat(last: Fix, sinceFixMs: number, lastPointT: number): Fix | null {
+  if (sinceFixMs < HEARTBEAT_MS || sinceFixMs > HEARTBEAT_MAX_MS) return null;
+  const t = last.t + sinceFixMs;
+  if (t - lastPointT < HEARTBEAT_MS) return null;
+  return { ...last, t };
 }
 
 export function shouldFlush(buffered: number, msSinceFlush: number): boolean {

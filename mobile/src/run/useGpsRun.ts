@@ -5,7 +5,7 @@ import { haversineM, reanchor, trackDistanceM as pathM, type GeoPoint } from "..
 import { heartbeat, keepFix, shouldFlush, SIGNAL_LOST_MS, startedAtMs, type Fix } from "./gps";
 import { watchFixes } from "./location";
 import { MAX_BATCH, PointQueue, postPoints, retryDelayMs, sendOutcome } from "./queue";
-import { saveRun, type RunState } from "./runStore";
+import { loadRun, saveRun, type RunState } from "./runStore";
 
 export type GpsStatus =
   | "tracking"
@@ -30,26 +30,45 @@ type Snapshot = {
 
 type LatLon = { lat: number; lon: number };
 
+/** Monotonic milliseconds, unaffected by changes to the device's wall clock. */
+export type Monotonic = () => number;
+const defaultMonotonic: Monotonic = () => performance.now();
+
 const TICK_MS = 1000;
+const SAVE_EVERY_MS = 10000;
 
 const toFix = (p: GeoPoint): Fix => ({ t: Date.parse(p.t), lat: p.lat, lon: p.lon, accuracy: null });
 const toPoint = (f: Fix): GeoPoint => ({ t: new Date(f.t).toISOString(), lat: f.lat, lon: f.lon });
 
 /**
- * Live GPS tracking. Kept fixes are stored raw (`points` all, `queued` unsent) after every fix,
- * sent one request at a time every 30 s or at 20 buffered points, with backoff on transient
- * failures and an immediate stop on answers a resend cannot change. In demo mode each batch is
- * re-anchored at send time against one anchor fixed for the run, so batches stay continuous.
+ * Live GPS tracking. Kept fixes are stored raw (`points` all, `queued` unsent), sent one request
+ * at a time every 30 s or at 20 buffered points, with backoff on transient failures and an
+ * immediate stop on answers a resend cannot change. In demo mode each batch is re-anchored at
+ * send time against one anchor fixed for the run, so batches stay continuous.
+ *
+ * Time: point timestamps come from the fix clock only. Heartbeats and the on-screen clock add
+ * monotonic time since the last fix; the wall clock is never used.
+ *
+ * Accepted limitation: the server rejects a batch whole when any point is later than the race
+ * `window_end` plus 2 h, so a batch that crosses that instant loses its in-window points too.
+ * The run then reads `windowOver` and can still be finished with what was already sent.
  */
 class GpsEngine {
   private kept: GeoPoint[];
+  /** The array handed to React; replaced only when `kept` changes. */
+  private keptView: GeoPoint[];
   private queue: PointQueue;
   private sentCount: number;
   private anchor: LatLon | null;
+  /** Last kept point, real fix or heartbeat, and its monotonic time. */
   private lastKept: Fix | null;
-  private lastPointAt: number;
-  private lastRealFixAt: number;
+  private lastKeptAt: number;
+  /** Last kept real fix and when it arrived (monotonic). None after a restore until a new fix. */
+  private lastReal: { fix: Fix; at: number } | null = null;
+  private lastAnyFixAt: number;
   private lastFlushAt: number;
+  private lastSaveAt = -Infinity;
+  private dirty = false;
   private distanceM: number;
   private readonly startMs: number;
   private status: GpsStatus = "tracking";
@@ -64,6 +83,7 @@ class GpsEngine {
   private ticker: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private startTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> = Promise.resolve();
   private drained: (() => void)[] = [];
 
@@ -72,32 +92,37 @@ class GpsEngine {
     private readonly state: RunState,
     private readonly api: Api,
     private readonly demoMode: boolean,
+    private readonly mono: Monotonic,
     private readonly onChange: (s: Snapshot) => void,
   ) {
-    const now = Date.now();
+    const now = mono();
     this.startMs = startedAtMs(state.startedAt);
     this.kept = state.points.slice();
+    this.keptView = this.kept.slice();
     this.queue = new PointQueue(state.queued);
     this.sentCount = Math.max(state.sentCount, 0);
     const first = this.kept[0] ?? state.queued[0];
     this.anchor = state.anchor ?? (first ? { lat: first.lat, lon: first.lon } : null);
     const last = this.kept[this.kept.length - 1];
     this.lastKept = last ? toFix(last) : null;
-    this.lastPointAt = this.lastKept?.t ?? now;
-    this.lastRealFixAt = now;
+    this.lastKeptAt = now;
+    this.lastAnyFixAt = now;
     this.lastFlushAt = now;
     this.distanceM = pathM(this.kept);
   }
 
   snapshot(): Snapshot {
     const first = this.kept[0];
-    const end = this.status === "tracking" ? Date.now() : (this.lastKept?.t ?? 0);
-    const elapsedS = first ? Math.max(0, Math.floor((end - Date.parse(first.t)) / 1000)) : 0;
+    let elapsedMs = 0;
+    if (first && this.lastKept) {
+      elapsedMs = this.lastKept.t - Date.parse(first.t);
+      if (this.status === "tracking" && !this.stopping) elapsedMs += this.mono() - this.lastKeptAt;
+    }
     return {
-      kept: this.kept.slice(),
+      kept: this.keptView,
       acceptedTotal: this.sentCount,
       queued: this.queue.size,
-      elapsedS,
+      elapsedS: Math.max(0, Math.floor(elapsedMs / 1000)),
       distanceM: this.distanceM,
       signalLost: this.signalLost,
       status: this.status,
@@ -128,11 +153,15 @@ class GpsEngine {
   }
 
   dispose(): void {
+    // Leaving the screen mid-run keeps the latest fixes.
+    if (this.dirty) this.persist(true);
     this.disposed = true;
     if (this.startTimer) clearTimeout(this.startTimer);
     this.halt();
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.saveTimer) clearTimeout(this.saveTimer);
     this.retryTimer = null;
+    this.saveTimer = null;
     this.resolveDrained();
   }
 
@@ -141,6 +170,7 @@ class GpsEngine {
     if (this.status !== "tracking") return Promise.resolve();
     this.stopping = true;
     this.halt();
+    this.persist(true);
     const done = new Promise<void>((resolve) => this.drained.push(resolve));
     if (this.canSend()) void this.flush();
     this.checkDrained();
@@ -160,10 +190,19 @@ class GpsEngine {
 
   private onFix(f: Fix): void {
     if (this.disposed || this.stopping || this.status !== "tracking") return;
-    this.lastRealFixAt = Date.now();
+    const now = this.mono();
+    this.lastAnyFixAt = now;
     this.signalLost = false;
-    if (keepFix(f, this.lastKept, this.startMs)) this.add(f);
-    else this.emit();
+    // Spacing is measured from the last real fix, so a heartbeat never pushes a real fix out.
+    // A fix that is not after the last kept point would break time order and is dropped.
+    const spacingRef = this.lastReal?.fix ?? this.lastKept;
+    const inOrder = !this.lastKept || f.t > this.lastKept.t;
+    if (inOrder && keepFix(f, spacingRef, this.startMs)) {
+      this.lastReal = { fix: f, at: now };
+      this.add(f);
+    } else {
+      this.emit();
+    }
   }
 
   private add(f: Fix): void {
@@ -172,9 +211,10 @@ class GpsEngine {
     if (prev) this.distanceM += haversineM(prev, p);
     this.anchor ??= { lat: f.lat, lon: f.lon };
     this.kept.push(p);
+    this.keptView = this.kept.slice();
     this.queue.push([p]);
     this.lastKept = f;
-    this.lastPointAt = f.t;
+    this.lastKeptAt = this.mono();
     this.persist();
     this.maybeFlush();
     this.emit();
@@ -182,26 +222,26 @@ class GpsEngine {
 
   private tick(): void {
     if (this.disposed || this.status !== "tracking") return;
-    const now = Date.now();
-    this.signalLost = now - this.lastRealFixAt >= SIGNAL_LOST_MS;
-    const beat = this.lastKept ? heartbeat(this.lastKept, now, this.lastPointAt) : null;
-    if (beat) this.add(beat);
-    else {
+    const now = this.mono();
+    this.signalLost = now - this.lastAnyFixAt >= SIGNAL_LOST_MS;
+    const beat =
+      this.lastReal && this.lastKept
+        ? heartbeat(this.lastReal.fix, now - this.lastReal.at, this.lastKept.t)
+        : null;
+    if (beat) {
+      this.add(beat);
+    } else {
       this.maybeFlush();
       this.emit();
     }
   }
 
   private canSend(): boolean {
-    return !this.disposed && !this.inFlight && this.retryTimer === null && this.isSending();
-  }
-
-  private isSending(): boolean {
-    return this.status === "tracking";
+    return !this.disposed && !this.inFlight && this.retryTimer === null && this.status === "tracking";
   }
 
   private maybeFlush(): void {
-    if (this.canSend() && shouldFlush(this.queue.size, Date.now() - this.lastFlushAt)) void this.flush();
+    if (this.canSend() && shouldFlush(this.queue.size, this.mono() - this.lastFlushAt)) void this.flush();
   }
 
   private async flush(): Promise<void> {
@@ -211,7 +251,7 @@ class GpsEngine {
       return;
     }
     this.inFlight = true;
-    this.lastFlushAt = Date.now();
+    this.lastFlushAt = this.mono();
     const anchor = this.anchor ?? batch[0]!;
     const body = this.demoMode ? reanchor(batch, anchor) : batch;
     const result = await postPoints(this.api, this.runId, body);
@@ -224,7 +264,7 @@ class GpsEngine {
       this.queue.ack(batch.length);
       // Each point leaves the queue once, so this counts distinct sent points (F11).
       this.sentCount += batch.length;
-      this.persist();
+      this.persist(true);
       if (this.queue.size > 0 && (this.stopping || shouldFlush(this.queue.size, 0))) void this.flush();
       this.checkDrained();
       this.emit();
@@ -238,17 +278,18 @@ class GpsEngine {
         this.retryTimer = null;
         void this.flush();
       }, retryDelayMs(this.attempt));
+      this.persist(true);
       this.emit();
       return;
     }
     if (outcome === "outOfWindow" && !this.droppedEarly && this.hasEarlyPoints()) {
       // Points from before `started_at` sink the whole batch: drop them and resend once.
       this.droppedEarly = true;
-      const startIso = new Date(this.startMs).toISOString();
-      this.queue.dropBefore(startIso);
+      this.queue.dropBefore(new Date(this.startMs).toISOString());
       this.kept = this.kept.filter((p) => Date.parse(p.t) >= this.startMs);
+      this.keptView = this.kept.slice();
       this.distanceM = pathM(this.kept);
-      this.persist();
+      this.persist(true);
       void this.flush();
       return;
     }
@@ -256,6 +297,7 @@ class GpsEngine {
     this.status = outcome === "outOfWindow" ? "windowOver" : outcome;
     this.message = problemMessage(result.problem);
     this.halt();
+    this.persist(true);
     this.resolveDrained();
     this.emit();
   }
@@ -275,24 +317,50 @@ class GpsEngine {
     this.drained.splice(0).forEach((resolve) => resolve());
   }
 
-  private persist(): void {
+  /**
+   * Stores the run, merged into what is stored now so fields other screens own survive.
+   * A new fix writes at most every 10 s; acks, failures, drops, stop and leaving write at once.
+   */
+  private persist(force = false): void {
     // After a 401 the session has cleared every run key; never bring this one back.
-    if (this.status === "ended") return;
-    const next: RunState = {
-      ...this.state,
+    if (this.status === "ended" || this.disposed) return;
+    this.dirty = true;
+    const now = this.mono();
+    if (!force && now - this.lastSaveAt < SAVE_EVERY_MS) {
+      this.saveTimer ??= setTimeout(() => {
+        this.saveTimer = null;
+        this.persist(true);
+      }, this.lastSaveAt + SAVE_EVERY_MS - now);
+      return;
+    }
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.dirty = false;
+    this.lastSaveAt = now;
+    const fields: Partial<RunState> = {
       points: this.kept.slice(),
       queued: this.queue.all(),
       sentCount: this.sentCount,
       acceptedTotal: this.sentCount,
       anchor: this.anchor,
     };
-    this.saving = this.saving.then(() => saveRun(this.runId, next)).catch(() => {});
+    this.saving = this.saving
+      .then(async () => {
+        const stored = await loadRun(this.runId);
+        await saveRun(this.runId, { ...(stored ?? this.state), ...fields });
+      })
+      .catch(() => {});
   }
 }
 
-export function useGpsRun(opts: { runId: string; state: RunState; api: Api; demoMode: boolean }): Snapshot & {
-  stop(): Promise<void>;
-} {
+export function useGpsRun(opts: {
+  runId: string;
+  state: RunState;
+  api: Api;
+  demoMode: boolean;
+  /** Injectable for tests; defaults to `performance.now()`. */
+  monotonic?: Monotonic;
+}): Snapshot & { stop(): Promise<void> } {
   const engineRef = useRef<GpsEngine | null>(null);
   const [snap, setSnap] = useState<Snapshot>(() => {
     const kept = opts.state.points.slice();
@@ -310,7 +378,14 @@ export function useGpsRun(opts: { runId: string; state: RunState; api: Api; demo
 
   useEffect(() => {
     // State, api and demo mode are read once: one engine per mounted run.
-    const engine = new GpsEngine(opts.runId, opts.state, opts.api, opts.demoMode, setSnap);
+    const engine = new GpsEngine(
+      opts.runId,
+      opts.state,
+      opts.api,
+      opts.demoMode,
+      opts.monotonic ?? defaultMonotonic,
+      setSnap,
+    );
     engineRef.current = engine;
     engine.start();
     return () => {

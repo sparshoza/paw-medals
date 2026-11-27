@@ -82,8 +82,11 @@ async function start(
   api: ReturnType<typeof server>["api"],
   state: RunState = baseState,
   demoMode = false,
+  monotonic?: () => number,
 ) {
-  const hook = await renderHook(() => useGpsRun({ runId: "r1", state, api, demoMode }));
+  const hook = await renderHook(() =>
+    useGpsRun({ runId: "r1", state, api, demoMode, ...(monotonic ? { monotonic } : {}) }),
+  );
   await advance(0);
   return hook;
 }
@@ -246,6 +249,117 @@ describe("useGpsRun", () => {
     expect(s.sent(0)).toEqual([asPoint(fix(0)), { ...asPoint(fix(0)), t: new Date(START + 30000).toISOString() }]);
   });
 
+  test("heartbeats stop 2 minutes after the last real fix", async () => {
+    const s = server();
+    await start(s.api);
+    await send(fix(0));
+    await advance(200000);
+    const ts = s.allSent().map((p) => Date.parse(p.t) - START);
+    expect(ts).toEqual([0, 30000, 60000, 90000, 120000]);
+  });
+
+  test("a heartbeat follows the fix clock, not a skewed wall clock", async () => {
+    const s = server();
+    await start(s.api);
+    // The device wall clock is an hour ahead of the GPS fix clock.
+    jest.setSystemTime(START + 3600 * 1000);
+    await send(fix(0));
+    await advance(30000);
+    expect(s.allSent().map((p) => p.t)).toEqual([
+      asPoint(fix(0)).t,
+      new Date(START + 30000).toISOString(),
+    ]);
+  });
+
+  test("heartbeats run on the injected monotonic clock", async () => {
+    let mono = 0;
+    const s = server();
+    await start(s.api, baseState, false, () => mono);
+    await send(fix(0));
+    // Timers run but the monotonic clock stands still: no heartbeat, no 30 s flush.
+    await advance(60000);
+    expect(s.posts()).toHaveLength(0);
+    mono = 30000;
+    await advance(1000);
+    expect(s.allSent().map((p) => Date.parse(p.t) - START)).toEqual([0, 30000]);
+  });
+
+  test("a restored stale run sends no heartbeat until a real fix arrives", async () => {
+    const pts = [0, 3, 6].map((s) => asPoint(fix(s)));
+    jest.setSystemTime(START + 10 * 60 * 1000);
+    const s = server();
+    const { result } = await start(s.api, { ...baseState, points: pts, queued: [], sentCount: 3, acceptedTotal: 3 });
+    await advance(60000);
+    expect(s.posts()).toHaveLength(0);
+    expect(result.current.kept).toHaveLength(3);
+    await send(fix(600));
+    await advance(30000);
+    expect(s.allSent().map((p) => Date.parse(p.t) - START)).toEqual([600000, 630000]);
+  });
+
+  test("a real fix soon after a heartbeat is still kept", async () => {
+    const s = server();
+    const { result } = await start(s.api);
+    await send(fix(0));
+    await advance(30000);
+    expect(result.current.kept).toHaveLength(2);
+    await advance(1000);
+    await send(fix(31));
+    expect(result.current.kept).toHaveLength(3);
+    expect(result.current.kept[2]).toEqual(asPoint(fix(31)));
+  });
+
+  test("elapsed time runs on the fix clock plus monotonic time", async () => {
+    const s = server();
+    const { result } = await start(s.api);
+    jest.setSystemTime(START + 3600 * 1000);
+    await send(fix(0));
+    await advance(3000);
+    await send(fix(3));
+    await advance(2000);
+    expect(result.current.elapsedS).toBe(5);
+  });
+
+  test("the kept array is the same object while nothing new is kept", async () => {
+    const s = server();
+    const { result } = await start(s.api);
+    await send(fix(0));
+    const before = result.current.kept;
+    await advance(2000);
+    expect(result.current.kept).toBe(before);
+  });
+
+  test("storage writes for new fixes are at most every 10 s, and stop writes at once", async () => {
+    const s = server();
+    const { result } = await start(s.api);
+    await send(fix(0));
+    expect((await loadRun("r1"))?.points).toHaveLength(1);
+    await advance(3000);
+    await send(fix(3));
+    expect((await loadRun("r1"))?.points).toHaveLength(1);
+    await advance(7000);
+    expect((await loadRun("r1"))?.points).toHaveLength(2);
+    await advance(1000);
+    await send(fix(11));
+    await act(async () => {
+      await result.current.stop();
+    });
+    expect((await loadRun("r1"))?.points).toHaveLength(3);
+    expect((await loadRun("r1"))?.queued).toEqual([]);
+  });
+
+  test("saves merge with the stored run instead of overwriting other fields", async () => {
+    const s = server();
+    await start(s.api, { ...baseState, startSelfieDone: false });
+    // Another screen updates the stored run while tracking (for example the selfie flag).
+    await act(async () => {
+      await AsyncStorage.setItem("run:r1", JSON.stringify({ ...baseState, startSelfieDone: true }));
+    });
+    await send(fix(0));
+    expect((await loadRun("r1"))?.startSelfieDone).toBe(true);
+    expect((await loadRun("r1"))?.points).toHaveLength(1);
+  });
+
   test("20 s with no fix sets signalLost and a fix clears it", async () => {
     const s = server();
     const { result } = await start(s.api);
@@ -372,6 +486,7 @@ describe("useGpsRun", () => {
     await start(s.api);
     await send(fix(0));
     await send(fix(3));
+    await advance(10000);
     const saved = await loadRun("r1");
     expect(saved?.points).toEqual([asPoint(fix(0)), asPoint(fix(3))]);
     expect(saved?.queued).toEqual([asPoint(fix(0)), asPoint(fix(3))]);

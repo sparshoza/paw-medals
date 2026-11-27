@@ -36,12 +36,22 @@ describe("startedAtMs", () => {
 
 describe("heartbeat", () => {
   const last = fix(5000);
-  it("is null before 30 s without a fix", () => {
-    expect(heartbeat(last, START + 34999, START + 5000)).toBeNull();
+  it("is null before 30 s since the last real fix", () => {
+    expect(heartbeat(last, 29999, last.t)).toBeNull();
   });
 
-  it("copies the last fix at the current time after 30 s", () => {
-    expect(heartbeat(last, START + 35000, START + 5000)).toEqual({ ...last, t: START + 35000 });
+  it("repeats the last fix, stamped on the fix clock plus monotonic time", () => {
+    expect(heartbeat(last, 30000, last.t)).toEqual({ ...last, t: last.t + 30000 });
+  });
+
+  it("waits 30 s after the previous heartbeat", () => {
+    expect(heartbeat(last, 45000, last.t + 30000)).toBeNull();
+    expect(heartbeat(last, 60000, last.t + 30000)).toEqual({ ...last, t: last.t + 60000 });
+  });
+
+  it("stops 2 minutes after the last real fix", () => {
+    expect(heartbeat(last, 120000, last.t + 90000)).toEqual({ ...last, t: last.t + 120000 });
+    expect(heartbeat(last, 150000, last.t + 120000)).toBeNull();
   });
 });
 

@@ -19,6 +19,12 @@ const DRAW_STEPS = REPLAY_INTERVAL_MS / DRAW_TICK_MS;
  * 50 points every 2.5 s, timestamps rebased after `started_at` (so the server measures the
  * recorded pace), and `sentCount` stored after each acknowledged batch so a reload resumes
  * from the next unsent point with identical timestamps.
+ *
+ * By design the rebased timestamps run up to about 35 minutes ahead of the server clock (the
+ * recorded track is replayed about 75 times faster than it was walked). The client does not
+ * clamp them: it relies only on the server's window check (every `t` at or after `started_at`
+ * and no later than `window_end` plus 2 h), which a track under 2 h started inside the race
+ * window always meets.
  */
 class ReplayEngine {
   private sent: number;
