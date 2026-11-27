@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Linking, Text } from "react-native";
 import Enter from "../../app/races/[slug]/enter";
 import type { components } from "../../src/api/schema";
@@ -73,6 +73,21 @@ function api(o: Opts = {}) {
     "GET /api/v1/runs": () => (typeof o.runs === "function" ? o.runs() : (o.runs ?? [])),
     "POST /api/v1/races/:slug/runs": o.post ?? (() => run()),
   });
+}
+
+/** Holds every request whose "METHOD path" matches until `release()`, to test taps while pending. */
+function held(fake: ReturnType<typeof api>, match: RegExp) {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const inner = fake.fetch;
+  const fetchHeld = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = input instanceof Request ? input : new Request(input, init);
+    if (match.test(`${req.method} ${new URL(req.url).pathname}`)) await gate;
+    return inner(input, init);
+  }) as typeof fetch;
+  return { api: { ...fake, fetch: fetchHeld }, release };
 }
 
 async function open(fake = api()) {
@@ -158,6 +173,98 @@ describe("Enter the race", () => {
     expect(screen.getByText("Enter the race")).toBeOnTheScreen();
     expect(screen.queryByText("Selfie page")).toBeNull();
     expect(startButton()).toBeEnabled();
+  });
+
+  test("a lost reply to the demo dog POST selects the dog that was created, no second POST", async () => {
+    let dogs = [biscuit];
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => dogs,
+      "GET /api/v1/runs": () => [run({ status: "ranked" })],
+      "POST /api/v1/dogs": () => {
+        dogs = [biscuit, pretzel];
+        throw new Error("connection lost");
+      },
+    });
+    await open(fake);
+    await fireEvent.press(await screen.findByRole("button", { name: "Add Pretzel" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Pretzel/ })).toBeChecked());
+    expect(fake.calls.filter((c) => c.method === "POST" && c.path === "/api/v1/dogs")).toHaveLength(1);
+  });
+
+  test("a failed demo dog POST with no dog created shows the error", async () => {
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => [biscuit],
+      "GET /api/v1/runs": () => [run({ status: "ranked" })],
+      "POST /api/v1/dogs": () => {
+        throw new Error("connection lost");
+      },
+    });
+    await open(fake);
+    await fireEvent.press(await screen.findByRole("button", { name: "Add Pretzel" }));
+    expect(
+      await screen.findByText("Could not reach the server. Check the connection and try again."),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Add Pretzel" })).toBeEnabled();
+  });
+
+  test("a double tap on the demo dog button while pending sends one POST", async () => {
+    let dogs = [biscuit];
+    const gated = held(
+      fakeApi({
+        "GET /api/v1/dogs": () => dogs,
+        "GET /api/v1/runs": () => [run({ status: "ranked" })],
+        "POST /api/v1/dogs": () => {
+          dogs = [biscuit, pretzel];
+          return pretzel;
+        },
+      }),
+      /^POST \/api\/v1\/dogs$/,
+    );
+    const fake = await open(gated.api);
+    const button = await screen.findByRole("button", { name: "Add Pretzel" });
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+    await act(async () => gated.release());
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Pretzel/ })).toBeChecked());
+    expect(fake.calls.filter((c) => c.method === "POST" && c.path === "/api/v1/dogs")).toHaveLength(1);
+  });
+
+  test("with no dogs the screen says so and offers Pretzel", async () => {
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => [],
+      "GET /api/v1/runs": () => [],
+    });
+    await renderScreen(routes, {
+      initialUrl: `/races/${openRace.slug}/enter`,
+      api: fake,
+      session: live,
+    });
+    expect(await screen.findByText("You have no dogs yet. Add a demo dog to enter.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Add Pretzel" })).toBeOnTheScreen();
+    expect(startButton()).toBeDisabled();
+  });
+
+  test("when every demo preset is used the card does not promise another demo dog", async () => {
+    const pip: DogOut = { ...moose, id: "77777777-7777-4777-8777-777777777777", name: "Pip" };
+    const dogs = [biscuit, pretzel, moose, pip];
+    await open(
+      api({
+        dogs,
+        runs: dogs.map((d, i) =>
+          run({ id: `8888888${i}-8888-4888-8888-888888888888`, dog_id: d.id, status: "ranked" }),
+        ),
+      }),
+    );
+    expect(await screen.findByText("Biscuit has run this one.")).toBeOnTheScreen();
+    expect(screen.queryByText(/Add a demo dog/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add / })).toBeNull();
+  });
+
+  test("a dog with an open run reads in progress and offers to pick it up", async () => {
+    await open(api({ runs: [run()] }));
+    expect(await screen.findByRole("radio", { name: /Biscuit.*Has a run in progress/ })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("button", { name: "Pick up Biscuit's run" }));
+    expect(await screen.findByText("Selfie page")).toBeOnTheScreen();
   });
 
   test("with Pretzel present the demo dog button adds Moose", async () => {
@@ -280,13 +387,43 @@ describe("Enter the race", () => {
       expect(startButton()).toBeEnabled();
     });
 
-    test("a double tap sends one POST", async () => {
-      const fake = await open();
+    test("a double tap while the POST is pending sends one POST", async () => {
+      const gated = held(api(), /^POST .*\/runs$/);
+      const fake = await open(gated.api);
       const button = startButton();
       await fireEvent.press(button);
       await fireEvent.press(button);
+      await act(async () => gated.release());
       expect(await screen.findByText("Selfie page")).toBeOnTheScreen();
       expect(posts(fake)).toHaveLength(1);
+    });
+
+    test("a failed save on this device says so, and the retry resumes the open run", async () => {
+      let listed: Run[] = [];
+      const fake = await open(
+        api({
+          runs: () => listed,
+          post: () => {
+            if (listed.length > 0) return problemResponse(409, "already-entered");
+            listed = [run()];
+            return run();
+          },
+        }),
+      );
+      const setItem = AsyncStorage.setItem as jest.Mock;
+      const original = setItem.getMockImplementation();
+      setItem.mockImplementation((key: string, value: string) =>
+        key.startsWith("run:") ? Promise.reject(new Error("disk full")) : original?.(key, value),
+      );
+      await fireEvent.press(startButton());
+      expect(
+        await screen.findByText("Run started but could not be saved on this device. Try again."),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText("Selfie page")).toBeNull();
+      setItem.mockImplementation(original);
+      await fireEvent.press(startButton());
+      expect(await screen.findByText("Selfie page")).toBeOnTheScreen();
+      expect(posts(fake)).toHaveLength(2);
     });
   });
 

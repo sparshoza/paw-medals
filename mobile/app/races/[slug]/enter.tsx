@@ -12,6 +12,7 @@ import { useActiveDog } from "../../../src/features/useActiveDog";
 import { isWeb } from "../../../src/platform";
 import { requestCamera, runMode } from "../../../src/run/camera";
 import { requestLocation } from "../../../src/run/location";
+import { useResumeRun } from "../../../src/features/useResumeRun";
 import { loadRun, resumeHref, saveRun, type RunState } from "../../../src/run/runStore";
 import { TRACKS, type TrackId } from "../../../src/run/tracks";
 import { useApi } from "../../../src/session/session";
@@ -30,6 +31,7 @@ type Perm = "checking" | "granted" | "denied";
 
 const TRACK_IDS = Object.keys(TRACKS) as TrackId[];
 const PROMISE = "One run per dog per race. Once you start, it counts.";
+const NOT_SAVED = "Run started but could not be saved on this device. Try again.";
 const UNREACHABLE = "Could not reach the server. Check the connection and try again.";
 
 function PermissionRow({ name, state }: { name: string; state: Perm }) {
@@ -59,8 +61,10 @@ export default function EnterRace() {
   const [camera, setCamera] = useState<Perm>("checking");
   const [pending, setPending] = useState(false);
   const [adding, setAdding] = useState(false);
+  const resume = useResumeRun();
   const [notice, setNotice] = useState<{ text: string; closed?: boolean } | null>(null);
   const busy = useRef(false);
+  const addingRef = useRef(false);
   /** Dogs whose run has already been opened here, so a late second tap cannot start another. */
   const opened = useRef(new Set<string>());
 
@@ -94,7 +98,9 @@ export default function EnterRace() {
   const denied = !web && (camera === "denied" || locationDenied);
   const checking = !web && (camera === "checking" || (needLocation && location === "checking"));
   const reason = !dog
-    ? "Every dog has already run this race."
+    ? allDogs.length === 0
+      ? "Add a dog to enter."
+      : "Every dog has already run this race."
     : denied
       ? locationDenied
         ? "Location is off. Allow it in settings to track the run."
@@ -105,7 +111,8 @@ export default function EnterRace() {
 
   async function addDemoDog() {
     const preset = nextDemoDog(allDogs.map((d) => d.name));
-    if (!preset || adding) return;
+    if (!preset || addingRef.current) return;
+    addingRef.current = true;
     setAdding(true);
     setNotice(null);
     try {
@@ -113,8 +120,25 @@ export default function EnterRace() {
       await client.invalidateQueries({ queryKey: qk.dogs() });
       setPickedId(created.id);
     } catch (e) {
-      setNotice({ text: problemMessage(asProblem(e)) });
+      // The dog may exist already (a lost reply): look before offering a retry that would add a twin.
+      let found: DogOut | undefined;
+      try {
+        const list = await client.fetchQuery({
+          queryKey: qk.dogs(),
+          staleTime: 0,
+          queryFn: async () => unwrap(await api.GET("/api/v1/dogs")),
+        });
+        found = list.find((d) => d.name === preset.name);
+      } catch {
+        found = undefined;
+      }
+      if (found) setPickedId(found.id);
+      else {
+        const problem = asProblem(e);
+        setNotice({ text: problem.type === "network" ? UNREACHABLE : problemMessage(problem) });
+      }
     } finally {
+      addingRef.current = false;
       setAdding(false);
     }
   }
@@ -134,6 +158,22 @@ export default function EnterRace() {
     };
   }
 
+  /** Stores the run (keeping stored progress), then opens it where it left off. */
+  async function openRun(runId: string, dogId: string, startedAt: string): Promise<void> {
+    try {
+      const stored = await loadRun(runId);
+      const state = stored ?? freshState(dogId, startedAt);
+      if (!stored) await saveRun(runId, state);
+      opened.current.add(dogId);
+      router.push(resumeHref(runId, "open", state) as Href);
+    } catch {
+      // Leave the run list alone so Start stays available for a retry, which resumes this run.
+      setNotice({ text: NOT_SAVED });
+      return;
+    }
+    await client.invalidateQueries({ queryKey: qk.runs() }).catch(() => undefined);
+  }
+
   /** After a lost reply or a 409: the run may exist already, so look before failing. */
   async function recover(chosen: DogOut, problem: Problem): Promise<void> {
     let existing: components["schemas"]["RunSummary"] | undefined;
@@ -149,16 +189,12 @@ export default function EnterRace() {
       readFailed = true;
     }
     if (existing?.status === "open") {
-      const stored = await loadRun(existing.id);
-      const state = stored ?? freshState(chosen.id, existing.started_at);
-      if (!stored) await saveRun(existing.id, state);
-      opened.current.add(chosen.id);
-      router.push(resumeHref(existing.id, "open", state) as Href);
+      await openRun(existing.id, chosen.id, existing.started_at);
       return;
     }
     if (existing || (problem.type === "already-entered" && !readFailed)) {
       setNotice({ text: problemMessage({ ...problem, type: "already-entered" }) });
-      await client.invalidateQueries({ queryKey: qk.dogs() });
+      await client.invalidateQueries({ queryKey: qk.dogs() }).catch(() => undefined);
       return;
     }
     setNotice({ text: problem.type === "network" || readFailed ? UNREACHABLE : problemMessage(problem) });
@@ -189,11 +225,8 @@ export default function EnterRace() {
         }
         return;
       }
-      const state = freshState(dog.id, created.started_at);
-      await saveRun(created.id, state);
-      await client.invalidateQueries({ queryKey: qk.runs() });
-      opened.current.add(dog.id);
-      router.push(resumeHref(created.id, "open", state) as Href);
+      // The run exists on the server now: a failed save here is retried through the 409 path.
+      await openRun(created.id, dog.id, created.started_at);
     } finally {
       busy.current = false;
       setPending(false);
@@ -203,6 +236,8 @@ export default function EnterRace() {
   const loadFailed = [dogs, runs].find((q) => q.isError);
   const loading = dogs.isPending || runs.isPending;
   const everyDogRan = allDogs.length > 0 && free.length === 0;
+  const noDogs = allDogs.length === 0;
+  const inProgress = allDogs.filter((d) => runFor(runs.data ?? [], d.id, slug)?.status === "open");
   const preset = nextDemoDog(allDogs.map((d) => d.name));
   const askedName = (active ?? allDogs[0])?.name ?? "Your dog";
 
@@ -218,7 +253,7 @@ export default function EnterRace() {
           pending={pending}
           disabled={!dog || denied || checking}
           {...(reason ? { disabledReason: reason } : {})}
-          onPress={() => void start()}
+          onPress={() => void start().catch(() => setNotice({ text: UNREACHABLE }))}
         />
       }
     >
@@ -231,10 +266,16 @@ export default function EnterRace() {
       ) : (
         <>
           <AppText variant="body">{PROMISE}</AppText>
-          {everyDogRan ? (
+          {noDogs || everyDogRan ? (
             <ColourCard variant="white">
               <View style={styles.cardBody}>
-                <AppText variant="bodyStrong">{`${askedName} has run this one. Add a demo dog to go again.`}</AppText>
+                <AppText variant="bodyStrong">
+                  {noDogs
+                    ? "You have no dogs yet. Add a demo dog to enter."
+                    : preset
+                      ? `${askedName} has run this one. Add a demo dog to go again.`
+                      : `${askedName} has run this one.`}
+                </AppText>
                 {preset ? (
                   <Button
                     kind="onCard"
@@ -256,9 +297,23 @@ export default function EnterRace() {
               title: d.name,
               note: `${d.division}${d.senior ? ", senior" : ""}`,
               disabled: hasRun(d),
-              disabledNote: "Already ran this race",
+              disabledNote:
+                runFor(runs.data ?? [], d.id, slug)?.status === "open"
+                  ? "Has a run in progress"
+                  : "Already ran this race",
             }))}
           />
+          {inProgress.map((d) => {
+            const open = runFor(runs.data ?? [], d.id, slug);
+            return open ? (
+              <Button
+                key={d.id}
+                kind="secondary"
+                label={`Pick up ${d.name}'s run`}
+                onPress={() => void resume(open)}
+              />
+            ) : null;
+          })}
           {mode === "replay" ? (
             <View style={styles.group}>
               <AppText variant="h3" role="heading">
