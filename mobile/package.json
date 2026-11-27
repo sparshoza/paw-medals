@@ -53,8 +53,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
     "test": "jest",
-    "api:gen": "node -e 0",
-    "api:check": "node -e 0",
+    "api:gen": "node scripts/api-types.mjs",
+    "api:check": "node scripts/api-types.mjs --check",
     "check": "npm run api:check && npm run typecheck && npm run lint && npm test -- --ci"
   },
   "private": true
