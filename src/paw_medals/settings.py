@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     r2_bucket: str
     r2_endpoint: str | None = None
     sandbox_ttl_hours: int = 24
+    client_hash_salt: str = "dev-only-salt"
 
 
 @lru_cache

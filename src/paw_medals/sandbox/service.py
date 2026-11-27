@@ -1,0 +1,101 @@
+"""Sandbox lifecycle: creation, persona copy, rate limit, purge."""
+
+import hashlib
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from paw_medals.models import Challenge, Dog, Enrollment, Sandbox, Walk
+from paw_medals.problems import ProblemError
+
+MAX_SESSIONS_PER_CLIENT_PER_HOUR = 20
+
+# Seed enrollments and walks need a sandbox_id, so they cannot live as NULL-sandbox rows the
+# way the persona dog does. They are a code template applied when a session is created.
+PERSONA_CHALLENGE_SLUG = "miles-50"
+# (days before today, distance in metres)
+PERSONA_WALKS: tuple[tuple[int, int], ...] = ((6, 2400), (4, 3200), (2, 2800), (1, 3600))
+
+
+def hash_client(ip: str, salt: str) -> str:
+    return hashlib.sha256(f"{salt}:{ip}".encode()).hexdigest()
+
+
+def enforce_rate_limit(db: Session, client_hash: str, now: datetime) -> None:
+    recent = db.scalar(
+        select(func.count())
+        .select_from(Sandbox)
+        .where(Sandbox.client_hash == client_hash, Sandbox.created_at > now - timedelta(hours=1))
+    )
+    if (recent or 0) >= MAX_SESSIONS_PER_CLIENT_PER_HOUR:
+        raise ProblemError(
+            429, "rate-limited", "Too many sessions", "Too many demo sessions from this client."
+        )
+
+
+@dataclass(frozen=True)
+class NewSession:
+    sandbox: Sandbox
+    persona_dog_id: uuid.UUID | None
+
+
+def _copy_persona(db: Session, sandbox: Sandbox, now: datetime) -> uuid.UUID | None:
+    persona = db.scalars(
+        select(Dog)
+        .where(Dog.is_demo_persona.is_(True), Dog.sandbox_id.is_(None))
+        .order_by(Dog.created_at, Dog.id)
+        .limit(1)
+    ).first()
+    if persona is None:
+        return None
+    dog = Dog(
+        sandbox_id=sandbox.id,
+        name=persona.name,
+        breed=persona.breed,
+        weight_lb=persona.weight_lb,
+        birthdate=persona.birthdate,
+        is_demo_persona=False,
+    )
+    db.add(dog)
+    db.flush()
+    challenge = db.scalars(
+        select(Challenge).where(Challenge.slug == PERSONA_CHALLENGE_SLUG)
+    ).first()
+    if challenge is not None:
+        db.add(Enrollment(sandbox_id=sandbox.id, dog_id=dog.id, challenge_id=challenge.id))
+    for days_ago, metres in PERSONA_WALKS:
+        db.add(
+            Walk(
+                sandbox_id=sandbox.id,
+                dog_id=dog.id,
+                source="manual",
+                distance_m=metres,
+                credited_m=metres,
+                walked_on=(now - timedelta(days=days_ago)).date(),
+                flagged=False,
+            )
+        )
+    db.flush()
+    return dog.id
+
+
+def create_session(db: Session, *, now: datetime, ttl_hours: int, client_hash: str) -> NewSession:
+    enforce_rate_limit(db, client_hash, now)
+    sandbox = Sandbox(
+        created_at=now,
+        expires_at=now + timedelta(hours=ttl_hours),
+        write_count=0,
+        client_hash=client_hash,
+    )
+    db.add(sandbox)
+    db.flush()
+    return NewSession(sandbox, _copy_persona(db, sandbox, now))
+
+
+def purge_expired(db: Session, now: datetime) -> int:
+    """Bulk delete; the database cascades remove every row the sandbox owns."""
+    result = db.execute(delete(Sandbox).where(Sandbox.expires_at < now))
+    return int(result.rowcount)  # type: ignore[attr-defined]
