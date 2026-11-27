@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import RunResult from "../../app/runs/[runId]/result";
 import { announce } from "../../src/ui/a11y";
 import { fakeApi } from "../fakeApi";
@@ -114,8 +114,12 @@ beforeEach(async () => {
 test("ranked: heading, time, chip, validated line, reward box and buttons", async () => {
   const api = apiWith(runOut());
   await open(api);
-  expect(await screen.findByRole("header", { name: "Biscuit finished the 5K" })).toBeTruthy();
-  expect(screen.getByText("33:44")).toBeTruthy();
+  const h1 = await screen.findByRole("header", { name: "Biscuit finished the 5K" });
+  // One heading on the moment screen, no generic "Run result" label above it.
+  expect(h1.props["aria-level"]).toBe(1);
+  expect(screen.queryByRole("header", { name: "Run result" })).toBeNull();
+  // The result time is at the display size (46), not the live clock's 64.
+  expect(StyleSheet.flatten(screen.getByText("33:44").props.style).fontSize).toBe(46);
   expect(await screen.findByText("4th of 9 in medium")).toBeTruthy();
   expect(screen.getByText("12th of 38 overall")).toBeTruthy();
   expect(screen.getByLabelText("Ranked")).toBeTruthy();
@@ -154,7 +158,8 @@ test("ranked: a senior podium run reads the senior board and marks the reward bo
   );
   await open(api);
   expect(await screen.findByText("2nd of 3 in senior")).toBeTruthy();
-  expect(screen.getByText("2nd place, senior board")).toBeTruthy();
+  // The senior podium says the same as the senior standing, so it is merged into that line.
+  expect(screen.queryByText("2nd place, senior board")).toBeNull();
   expect(leaderboardCalls(api)).toHaveLength(3);
   expect(await screen.findByText("Reward box podium=true")).toBeTruthy();
 });
@@ -197,6 +202,8 @@ test("held: reason, next steps, review desk, no rank, no reward, one announcemen
     screen.getByText("A person looks at held runs. If it checks out, it is ranked with this time. Nothing else is needed from you."),
   ).toBeTruthy();
   expect(screen.getByText("In this demo you are also the reviewer.")).toBeTruthy();
+  expect((await screen.findByRole("header", { name: "Held for review" })).props["aria-level"]).toBe(1);
+  expect(StyleSheet.flatten(screen.getByText("33:44").props.style).fontSize).toBe(46);
   expect(screen.queryByText(/Reward box/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Share the photo" })).toBeNull();
   expect(screen.queryByText(/ of \d+ /)).toBeNull();

@@ -21,7 +21,13 @@ type Props = {
   distanceM: number;
   /** Race distance in kilometres, for the label. Races here are 5K. */
   targetKm?: number;
+  /** Replaces the accessible label, for a trace measured in other units (a walk, in miles). */
+  label?: string;
+  /** Fill the parent's free height (at least 160 px) and scale down to fit, instead of full width. */
+  fit?: boolean;
 };
+
+const FIT_MIN_HEIGHT = 160;
 
 const VIEWS = {
   live: { w: 342, h: 400, stroke: 4 },
@@ -32,7 +38,7 @@ const MARKER = 24;
 const GLIDE_MS = 1000;
 
 /** The GPS drawing: no tiles, a dotted trace fitted to the view. Never mutates `points`. */
-export function RouteTrace({ points, ground, view, finished, distanceM, targetKm = 5 }: Props) {
+export function RouteTrace({ points, ground, view, finished, distanceM, targetKm = 5, label, fit = false }: Props) {
   const { w, h, stroke: width } = VIEWS[view];
   const ink = ground === "navy" || ground === "cobalt" ? colour.yellow : colour.navy;
 
@@ -57,43 +63,55 @@ export function RouteTrace({ points, ground, view, finished, distanceM, targetKm
     };
   }, [points, w, h]);
 
-  const label = `Route so far, ${(distanceM / 1000).toFixed(1)} of ${targetKm} kilometres`;
-  const [layoutW, setLayoutW] = useState(0);
-  const scale = layoutW / w;
+  const km = (distanceM / 1000).toFixed(1);
+  const spoken =
+    label ?? `Route so far, ${km} of ${targetKm} ${targetKm === 1 ? "kilometre" : "kilometres"}`;
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  // Fit mode: the largest drawing of the view's shape that fits the space it was given.
+  const drawW = fit ? Math.min(box.w, (box.h * w) / h) : box.w;
+  const scale = drawW / w;
 
   return (
-    <View testID="route-trace" style={styles.wrap} onLayout={(e: LayoutChangeEvent) => setLayoutW(e.nativeEvent.layout.width)}>
-      <Svg
-        width="100%"
-        viewBox={`0 0 ${w} ${h}`}
-        style={{ aspectRatio: w / h }}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={label}
-      >
-        {points.length > 1 ? (
-          <Path
-            testID="route-path"
-            d={d}
-            fill="none"
-            stroke={ink}
-            strokeWidth={width}
-            strokeDasharray="2 10"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ) : null}
-        {ticks.map((t, i) => (
-          <Circle key={i} testID="km-tick" cx={t.x} cy={t.y} r={5} fill={ink} />
-        ))}
-        {start ? <Circle testID="route-start" cx={start.x} cy={start.y} r={8} fill={ink} /> : null}
-        {finished && end ? (
-          <G transform={`translate(${end.x} ${end.y})`}>
-            <MedalGlyph testID="medal" finished />
-          </G>
-        ) : null}
-      </Svg>
-      {!finished && end && layoutW > 0 ? <CurrentMarker x={end.x * scale} y={end.y * scale} /> : null}
+    <View
+      testID="route-trace"
+      style={fit ? styles.fit : styles.wrap}
+      onLayout={(e: LayoutChangeEvent) =>
+        setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
+      }
+    >
+      <View style={fit ? { width: drawW, height: (drawW * h) / w } : styles.wrap}>
+        <Svg
+          width="100%"
+          viewBox={`0 0 ${w} ${h}`}
+          style={fit ? { width: drawW, height: (drawW * h) / w } : { aspectRatio: w / h }}
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={spoken}
+        >
+          {points.length > 1 ? (
+            <Path
+              testID="route-path"
+              d={d}
+              fill="none"
+              stroke={ink}
+              strokeWidth={width}
+              strokeDasharray="2 10"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+          {ticks.map((t, i) => (
+            <Circle key={i} testID="km-tick" cx={t.x} cy={t.y} r={5} fill={ink} />
+          ))}
+          {start ? <Circle testID="route-start" cx={start.x} cy={start.y} r={8} fill={ink} /> : null}
+          {finished && end ? (
+            <G transform={`translate(${end.x} ${end.y})`}>
+              <MedalGlyph testID="medal" finished />
+            </G>
+          ) : null}
+        </Svg>
+        {!finished && end && drawW > 0 ? <CurrentMarker x={end.x * scale} y={end.y * scale} /> : null}
+      </View>
     </View>
   );
 }
@@ -147,5 +165,6 @@ function CurrentMarker({ x, y }: { x: number; y: number }) {
 
 const styles = StyleSheet.create({
   wrap: { width: "100%" },
+  fit: { flex: 1, minHeight: FIT_MIN_HEIGHT, alignItems: "center", justifyContent: "center" },
   marker: { position: "absolute", left: 0, top: 0, width: MARKER, height: MARKER },
 });

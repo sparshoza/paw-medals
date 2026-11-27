@@ -14,7 +14,7 @@ import { focusColour, useSurface } from "../ui/context";
 import { Camera, Medal, Paw, Rosette } from "../ui/icons";
 import { InlineNotice } from "../ui/InlineNotice";
 import { useEntrance } from "../ui/motion";
-import { colour, radius, size, space } from "../ui/tokens";
+import { colour, size, space } from "../ui/tokens";
 import { saveImage, shareImage } from "./share";
 
 type Props =
@@ -217,49 +217,56 @@ export function RewardBox(props: Props) {
         <AppText variant="body">
           Shipping is simulated in this demo. The review desk shows the order waiting to be packed.
         </AppText>
-        <AppText variant="body" colour="onNavyMuted">
-          The demo does not ship anything.
-        </AppText>
         <DeskLink />
       </View>
 
       {note ? <InlineNotice kind={note.kind}>{note.text}</InlineNotice> : null}
 
-      <View style={styles.buttons}>
-        <Button
-          kind="primary"
-          label="Share the photo"
-          pendingLabel="Sharing"
-          pending={sharing === "print"}
-          disabled={print.status !== "ready" || sharing !== null}
-          onPress={() => void share("print", printPath, printUri, `${dog}-finish-photo.png`)}
-        />
-        {secondReady ? (
+      {/* On a run result "See the leaderboard" is the one primary, so both shares are secondary
+          and sit side by side; on the challenge reward box sharing the photo is the primary. */}
+      <View style={challenge ? styles.buttons : styles.shareRow}>
+        <View style={challenge ? undefined : styles.shareItem}>
           <Button
-            kind="secondary"
-            label={secondLabel}
+            kind={challenge ? "primary" : "secondary"}
+            label="Share the photo"
             pendingLabel="Sharing"
-            pending={sharing === "second"}
-            disabled={sharing !== null}
-            onPress={() => void share("second", secondPath, secondUri, secondFile)}
+            pending={sharing === "print"}
+            disabled={print.status !== "ready" || sharing !== null}
+            onPress={() => void share("print", printPath, printUri, `${dog}-finish-photo.png`)}
           />
+        </View>
+        {secondReady ? (
+          <View style={challenge ? undefined : styles.shareItem}>
+            <Button
+              kind="secondary"
+              label={secondLabel}
+              pendingLabel="Sharing"
+              pending={sharing === "second"}
+              disabled={sharing !== null}
+              onPress={() => void share("second", secondPath, secondUri, secondFile)}
+            />
+          </View>
         ) : null}
-        {web && print.status === "ready" ? <Button
-            kind="secondary"
-            label="Save"
-            pendingLabel="Saving"
-            pending={sharing === "save"}
-            disabled={sharing !== null}
-            onPress={() => void save()}
-          /> : null}
       </View>
+      {web && print.status === "ready" ? (
+        <Button
+          kind="text"
+          label="Save"
+          pendingLabel="Saving"
+          pending={sharing === "save"}
+          disabled={sharing !== null}
+          disabledReason="Saving waits for the share to finish."
+          onPress={() => void save()}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   stack: { gap: space.s18 },
-  box: { width: "100%", backgroundColor: colour.white, borderRadius: radius.input, overflow: "hidden" },
+  // Server pictures are shown as they are: full width, square corners, white while loading.
+  box: { width: "100%", backgroundColor: colour.white, overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
   list: { gap: space.s12 },
   item: { flexDirection: "row", alignItems: "center", gap: space.s12 },
@@ -267,4 +274,7 @@ const styles = StyleSheet.create({
   link: { minHeight: size.touch, justifyContent: "center", alignSelf: "flex-start" },
   underline: { textDecorationLine: "underline" },
   buttons: { gap: space.s12 },
+  shareRow: { flexDirection: "row", flexWrap: "wrap", gap: space.s12 },
+  // Two across from about 340 px, stacked below that (320 wide screens).
+  shareItem: { flexGrow: 1, flexBasis: 150 },
 });

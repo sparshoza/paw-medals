@@ -39,7 +39,12 @@ async function attachAndFinish() {
 test("shows the heading and posts the finish with the selfie id", async () => {
   const api = apiWith(() => ({ ...reached, finished_at: "2026-11-28T14:00:00Z" }));
   await renderScreen(routes, { initialUrl: `/enrollments/${ENR}/finish`, api, session: live });
-  expect(await screen.findByRole("header", { name: "Biscuit walked 100 miles" })).toBeTruthy();
+  const h1 = await screen.findByRole("header", { name: "Biscuit walked 100 miles" });
+  expect(h1.props["aria-level"]).toBe(1);
+  expect(screen.queryByRole("header", { name: "Finish the challenge" })).toBeNull();
+  // The selfie line is plain text under the one heading.
+  expect(screen.queryByRole("header", { name: "And one at the finish. This one gets framed." })).toBeNull();
+  expect(screen.getByText("And one at the finish. This one gets framed.")).toBeTruthy();
   await attachAndFinish();
   expect(await screen.findByText("Reward page")).toBeTruthy();
   const post = api.calls.find((c) => c.path === `/api/v1/enrollments/${ENR}/finish`);

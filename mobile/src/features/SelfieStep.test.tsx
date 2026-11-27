@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { SelfieStep } from "./SelfieStep";
 import { isWeb } from "../platform";
 import { discardPhoto, prepareUpload } from "../run/camera";
@@ -85,7 +86,12 @@ describe("web demo", () => {
     const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
     const { onAttached } = await mount(api);
     expect(await screen.findByText("A photo of you two at the start line")).toBeTruthy();
-    expect(screen.getAllByTestId("demo-photo", { includeHiddenElements: true })).toHaveLength(4);
+    const photos = screen.getAllByTestId("demo-photo", { includeHiddenElements: true });
+    expect(photos).toHaveLength(4);
+    // Fixed pixel frames: a percentage width let react-native-web draw the pictures at full size.
+    for (const p of photos) expect(typeof StyleSheet.flatten(p.props.style).width).toBe("number");
+    // One tape strip, on the front photo only.
+    expect(screen.getAllByTestId("tape", { includeHiddenElements: true })).toHaveLength(1);
     expect(
       screen.getByText(
         "On the phone app this step opens the live camera. The demo attaches an invented picture instead, never yours.",
@@ -94,6 +100,8 @@ describe("web demo", () => {
     expect(mockTake).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
     expect(await screen.findByText("Demo photo attached")).toBeTruthy();
+    // The attached state keeps a framed photo with the check on its corner.
+    expect(screen.getByTestId("attached-frame", { includeHiddenElements: true })).toBeTruthy();
     expect(api.calls).toHaveLength(1);
     expect(api.calls[0]?.path).toBe("/api/v1/demo/selfies");
     expect(api.calls[0]?.body).toEqual({ run_id: RUN });

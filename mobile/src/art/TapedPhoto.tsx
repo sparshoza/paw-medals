@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { AppText } from "../ui/AppText";
 import { colour } from "../ui/tokens";
 
-type Props = { rotation?: number; caption?: string; tapes?: 1 | 2; children: ReactNode };
+type Props = { rotation?: number; caption?: string; tapes?: 0 | 1 | 2; children: ReactNode };
 
 function Tape({ style }: { style: object }) {
   return (
@@ -30,7 +30,7 @@ export function TapedPhoto({ rotation = -2, caption, tapes = 1, children }: Prop
           </AppText>
         </View>
       ) : null}
-      <Tape style={styles.tapeTop} />
+      {tapes > 0 ? <Tape style={styles.tapeTop} /> : null}
       {tapes === 2 ? <Tape style={styles.tapeSide} /> : null}
     </View>
   );

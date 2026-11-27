@@ -1,5 +1,6 @@
 import {
   badgeSentence,
+  standingItems,
   FLAG_KEYS,
   badgeShort,
   flagCopy,
@@ -99,5 +100,28 @@ describe("fulfilment and share", () => {
     expect(shareMessage("Biscuit", "Dog 5K", "https://demo.example")).toBe(
       "Biscuit finished the Dog 5K. Paw Medals https://demo.example",
     );
+  });
+});
+
+describe("standingItems", () => {
+  const standings = [
+    { board: "medium" as const, rank: 2, total: 3 },
+    { board: "overall" as const, rank: 4, total: 32 },
+  ];
+
+  test("a podium badge that repeats a standing line merges into it with the medal", () => {
+    expect(standingItems(standings, ["podium-medium-2", "best-in-breed"], "Mixed breed")).toEqual([
+      { text: "2nd of 3 in medium", icon: "medal" },
+      { text: "4th of 32 overall", icon: null },
+      { text: "Best in breed: Mixed breed", icon: "rosette" },
+    ]);
+  });
+
+  test("standing lines carry no icon; a podium on another board stays its own line", () => {
+    expect(standingItems(standings, ["podium-senior-1"], "Beagle")).toEqual([
+      { text: "2nd of 3 in medium", icon: null },
+      { text: "4th of 32 overall", icon: null },
+      { text: "1st place, senior board", icon: "medal" },
+    ]);
   });
 });

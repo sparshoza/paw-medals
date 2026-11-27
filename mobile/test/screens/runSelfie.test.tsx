@@ -44,6 +44,10 @@ beforeEach(async () => {
 test("start attaches a demo photo, marks it done and opens the live run", async () => {
   const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
+  // One heading: the photo line itself is the h1, no generic "Selfie" label above it.
+  const h1 = await screen.findByRole("header", { name: "A photo of you two at the start line" });
+  expect(h1.props["aria-level"]).toBe(1);
+  expect(screen.queryByRole("header", { name: "Selfie" })).toBeNull();
   await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();

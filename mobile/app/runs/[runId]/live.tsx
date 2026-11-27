@@ -25,8 +25,10 @@ import { Sheet } from "../../../src/ui/Sheet";
 import { space } from "../../../src/ui/tokens";
 
 const FINISH_LABEL = "Take the finish selfie";
+// Brief 4.14, adjusted to what the replay does: timestamps are moved to the run's start and keep
+// the recorded spacing (they are not the original clock times).
 const REPLAY_NOTE =
-  "Demo replay: a recorded 5K walk is sent to the server as if it were happening now, so the race rules run for real.";
+  "Replaying a recorded synthetic walk about 80 times faster than real time. The timestamps sent keep the recorded spacing, so the server measures the recorded pace.";
 const KEEP_OPEN =
   "Keep Paw Medals open during the run. If the phone sleeps for over a minute, the run is held for review.";
 const GPS_LOOKING = "Looking for GPS. A gap longer than a minute holds the run for review.";
@@ -104,9 +106,11 @@ function LiveFrame(props: {
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: false }} />
+      {/* Built to fit one phone screen: the route drawing takes whatever height is left and
+          shrinks to 160 px before anything scrolls. */}
       <Screen
         ground="navy"
-        title={ROUTE_TITLES["/runs/[runId]/live"]}
+        fill
         bottom={
           <View style={styles.bottom}>
             {action}
@@ -114,9 +118,9 @@ function LiveFrame(props: {
           </View>
         }
       >
-        {header ? <AppText variant="h3">{header}</AppText> : null}
-        <AppText variant="small" colour="onNavyMuted">
-          {note}
+        {/* The one heading: the dog and the race (brief 4.14), not a generic label above it. */}
+        <AppText variant="h3" role="heading" level={1}>
+          {header || ROUTE_TITLES["/runs/[runId]/live"]}
         </AppText>
         <View style={styles.clockBlock}>
           <AppText
@@ -126,19 +130,24 @@ function LiveFrame(props: {
           >
             {durationText(elapsedS)}
           </AppText>
-          <AppText variant="tabular">{`${kmText(distanceM)} km of 5 km`}</AppText>
-          {pace.perKm ? (
-            <AppText variant="small" colour="onNavyMuted">
-              {`${pace.perKm} per km, ${pace.perMi} per mile`}
-            </AppText>
-          ) : null}
+          <View style={styles.paceRow}>
+            <AppText variant="tabular">{`${kmText(distanceM)} km`}</AppText>
+            {pace.perKm ? (
+              <AppText variant="small" colour="onNavyMuted">
+                {`${pace.perKm} per km, ${pace.perMi} per mile`}
+              </AppText>
+            ) : null}
+          </View>
         </View>
-        <RouteTrace points={points} ground="navy" view="live" distanceM={distanceM} />
+        <RouteTrace points={points} ground="navy" view="live" distanceM={distanceM} fit />
         <KilometreStrip metres={distanceM} ground="navy" />
         <AppText variant="small" colour="onNavyMuted">
           {`${pointsText(accepted)} accepted by the server`}
         </AppText>
         {notices}
+        <AppText variant="small" colour="onNavyMuted">
+          {note}
+        </AppText>
       </Screen>
     </>
   );
@@ -197,7 +206,7 @@ function ReplayLive({ runId, state, header }: { runId: string; state: RunState; 
   const action = canFinish ? (
     <Button kind="primary" tall label={FINISH_LABEL} onPress={finish} />
   ) : r.status === "sending" ? (
-    <Button kind="secondary" label="Skip to the finish" onPress={r.skipToFinish} />
+    <Button kind="text" label="Skip to the finish" onPress={r.skipToFinish} />
   ) : null;
 
   return (
@@ -397,5 +406,6 @@ export default function LiveRun() {
 const styles = StyleSheet.create({
   bottom: { gap: space.s8 },
   clockBlock: { gap: space.s4 },
+  paceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.s12 },
   confirm: { gap: space.s12 },
 });

@@ -11,7 +11,6 @@ import { loadRun, saveRun, type RunState } from "../../../src/run/runStore";
 import { useApi } from "../../../src/session/session";
 import { Button } from "../../../src/ui/Button";
 import { InlineNotice } from "../../../src/ui/InlineNotice";
-import { ROUTE_TITLES } from "../../../src/ui/routeTitles";
 import { Screen } from "../../../src/ui/Screen";
 
 const UNREACHABLE = "Could not reach the server. Check the connection and try again.";
@@ -93,7 +92,6 @@ export default function RunSelfie() {
       <Stack.Screen options={{ gestureEnabled: false }} />
       <Screen
         ground="navy"
-        title={ROUTE_TITLES["/runs/[runId]/selfie"]}
         bottom={<Button kind="text" label="Pause and leave" onPress={() => router.replace("/race")} />}
       >
         <SelfieStep

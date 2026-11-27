@@ -1,12 +1,18 @@
 import { StyleSheet, View } from "react-native";
+import type { StandingItem } from "../domain/copy";
 import { AppText } from "../ui/AppText";
 import { ColourCard } from "../ui/ColourCard";
-import { Medal, Pause } from "../ui/icons";
+import { Medal, Pause, Rosette } from "../ui/icons";
 import { colour, space } from "../ui/tokens";
 
-type Props = { dogName: string; lines: string[]; held?: boolean };
+type Props = { dogName: string; lines: StandingItem[]; held?: boolean };
 
-/** "Where Biscuit stands": one line per board the dog is on, or the held line. Text plus icon. */
+const ICON = 20;
+
+/**
+ * "Where Biscuit stands": one line per board the dog is on, then badges, or the held line.
+ * Standing lines are plain text; a medal marks a podium place and a rosette best in breed.
+ */
 export function StandingCard({ dogName, lines, held = false }: Props) {
   return (
     <ColourCard variant="white">
@@ -14,17 +20,18 @@ export function StandingCard({ dogName, lines, held = false }: Props) {
         <AppText variant="h3" role="heading">{`Where ${dogName} stands`}</AppText>
         {held ? (
           <View style={styles.line}>
-            <Pause size={20} colour={colour.navy} />
+            <Pause size={ICON} colour={colour.navy} />
             <View style={styles.text}>
               <AppText variant="body">{`${dogName}'s run is held for review, so it is not on the boards yet.`}</AppText>
             </View>
           </View>
         ) : (
           lines.map((line) => (
-            <View key={line} style={styles.line}>
-              <Medal size={20} colour={colour.navy} />
+            <View key={line.text} style={styles.line}>
+              {line.icon === "medal" ? <Medal size={ICON} colour={colour.navy} /> : null}
+              {line.icon === "rosette" ? <Rosette size={ICON} colour={colour.navy} /> : null}
               <View style={styles.text}>
-                <AppText variant="bodyStrong">{line}</AppText>
+                <AppText variant="bodyStrong">{line.text}</AppText>
               </View>
             </View>
           ))

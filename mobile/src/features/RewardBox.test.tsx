@@ -91,7 +91,8 @@ test("placeholders hold the aspect ratios and the shipping line links to the des
   expect(
     screen.getByText("Shipping is simulated in this demo. The review desk shows the order waiting to be packed."),
   ).toBeTruthy();
-  expect(screen.getByText("The demo does not ship anything.")).toBeTruthy();
+  // One shipping line, not the same fact twice.
+  expect(screen.queryByText("The demo does not ship anything.")).toBeNull();
   expect(screen.getByRole("link", { name: "Open the review desk" })).toBeTruthy();
 });
 

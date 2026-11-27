@@ -3,7 +3,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { Text } from "react-native";
 import TrackedWalk from "../../app/walks/track";
-import { localToday } from "../../src/domain/units";
+import { durationText, localToday, metresToMilesText } from "../../src/domain/units";
 import { trackDistanceM } from "../../src/domain/geo";
 import { isWeb } from "../../src/platform";
 import { requestLocation, watchFixes } from "../../src/run/location";
@@ -72,7 +72,7 @@ afterEach(() => {
 
 async function openWeb(client = api()) {
   await renderScreen(routes, { initialUrl: "/walks/track", session: live, api: client, activeDogId: biscuit.id });
-  await screen.findByText("Replaying a recorded synthetic walk");
+  await screen.findByText(/^Replaying a recorded synthetic walk\./);
   return client;
 }
 
@@ -84,7 +84,11 @@ describe("tracked walk on web", () => {
   test("replays a recorded synthetic walk, then posts the rounded distance as tracked", async () => {
     jest.useFakeTimers();
     const c = await openWeb();
-    expect(screen.queryByRole("button", { name: "Finish the walk" })).toBeNull();
+    // The walk's one primary action is there from the start, disabled with its reason.
+    expect(screen.getByRole("button", { name: "Finish the walk" })).toBeDisabled();
+    expect(screen.getByText("Finishes when the replay ends")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Walking Biscuit" }).props["aria-level"]).toBe(1);
+    expect(screen.queryByRole("header", { name: "Tracked walk" })).toBeNull();
     await act(async () => {
       jest.advanceTimersByTime(9000);
     });
@@ -100,6 +104,21 @@ describe("tracked walk on web", () => {
     });
     expect(requestLocation).not.toHaveBeenCalled();
     expect(watchFixes).not.toHaveBeenCalled();
+  });
+
+  test("the clock shows the recorded walk's own time and the drawing is labelled in miles", async () => {
+    jest.useFakeTimers();
+    await openWeb();
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    const pts = TRACKS.good_5k.points.slice(0, 150);
+    const trackS = (Date.parse(pts[pts.length - 1]!.t) - Date.parse(pts[0]!.t)) / 1000;
+    // Wall-clock seconds next to the track distance would read as an impossible pace.
+    expect(screen.getByTestId("walk-clock")).toHaveTextContent(durationText(trackS));
+    const miles = metresToMilesText(trackDistanceM(pts));
+    expect(screen.getByLabelText(`Route so far, ${miles} miles`)).toBeTruthy();
+    expect(screen.queryByLabelText(/kilometres/)).toBeNull();
   });
 
   test("says a browser does not track real walks and offers the hand entry", async () => {
@@ -144,7 +163,7 @@ describe("tracked walk on a phone", () => {
     await openAndWalk(fixesTotalling(10, 2));
     expect(activateKeepAwakeAsync).toHaveBeenCalled();
     expect(watchFixes).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Replaying a recorded synthetic walk")).toBeNull();
+    expect(screen.queryByText(/Replaying a recorded synthetic walk/)).toBeNull();
   });
 
   test("under 50 m offers Discard and posts nothing", async () => {

@@ -46,9 +46,11 @@ export function StampCard({ enrollment: e, dogName, size: cardSize, onPress }: P
       <StampRoute earned={e.stamps_earned} total={e.stamps_total} finished={finished} size={cardSize} />
       <AppText variant="caption">{caption(e.stamps_total - e.stamps_earned, finished)}</AppText>
       <AppText variant="body">
-        {finished || reached
+        {finished
           ? `${dogName} reached the goal`
-          : `${dogName} has ${metresToMilesText(togo)} miles to go`}
+          : reached
+            ? `${dogName} did it. One photo to finish.`
+            : `${dogName} has ${metresToMilesText(togo)} miles to go`}
       </AppText>
     </>
   );

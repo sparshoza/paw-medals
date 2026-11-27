@@ -4,8 +4,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import type { components } from "../../../src/api/schema";
 import { useDogs, useLeaderboard, useRaces, useRuns } from "../../../src/api/queries";
 import { DIVISIONS, type Division } from "../../../src/domain/dogs";
-import { badgeSentence } from "../../../src/domain/copy";
-import { boardOrder, runFor, standingLine, type Board } from "../../../src/domain/race";
+import { standingItems } from "../../../src/domain/copy";
+import { boardOrder, runFor, type Board } from "../../../src/domain/race";
 import { BoardPicker } from "../../../src/features/BoardPicker";
 import { LeaderboardRow } from "../../../src/features/LeaderboardRow";
 import { RaceHeader } from "../../../src/features/RaceCard";
@@ -89,17 +89,17 @@ function Standing({ slug, dog, run }: { slug: string; dog: DogOut; run: RunSumma
   ];
   if (boards.some(([, entries]) => entries === undefined)) return <PlaceholderBlock height={96} />;
 
-  const lines: string[] = [];
+  const standings: { board: Board; rank: number; total: number }[] = [];
   const badges = new Set<string>();
   let breed = "";
   for (const [board, entries] of boards) {
     const mine = entries?.find((e) => e.mine && e.run_id === run.id);
     if (!mine || !entries) continue;
-    lines.push(standingLine(mine.rank, entries.length, board));
+    standings.push({ board, rank: mine.rank, total: entries.length });
     breed = mine.breed;
     mine.badges.forEach((b) => badges.add(b));
   }
-  for (const b of badges) lines.push(badgeSentence(b, breed));
+  const lines = standingItems(standings, [...badges], breed);
   if (lines.length === 0) return null;
   return <StandingCard dogName={dog.name} lines={lines} />;
 }

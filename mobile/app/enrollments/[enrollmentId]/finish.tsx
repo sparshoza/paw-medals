@@ -6,17 +6,16 @@ import { problemMessage } from "../../../src/api/messages";
 import { asProblem, unwrap } from "../../../src/api/problem";
 import { qk, useDogs, useEnrollments } from "../../../src/api/queries";
 import { metresToMilesText } from "../../../src/domain/units";
-import { SelfieStep } from "../../../src/features/SelfieStep";
+import { AttachedPhoto, SelfieStep } from "../../../src/features/SelfieStep";
 import { useApi } from "../../../src/session/session";
 import { AppText } from "../../../src/ui/AppText";
 import { Button } from "../../../src/ui/Button";
-import { Check } from "../../../src/ui/icons";
 import { InlineNotice } from "../../../src/ui/InlineNotice";
 import { PlaceholderBlock } from "../../../src/ui/PlaceholderBlock";
 import { QueryState } from "../../../src/ui/QueryState";
 import { ROUTE_TITLES } from "../../../src/ui/routeTitles";
 import { Screen } from "../../../src/ui/Screen";
-import { colour, space } from "../../../src/ui/tokens";
+import { space } from "../../../src/ui/tokens";
 
 const UNREACHABLE = "Could not reach the server. Check the connection and try again.";
 
@@ -73,7 +72,7 @@ function Body({ id }: { id: string }) {
   return (
     <Screen
       ground="navy"
-      title={ROUTE_TITLES["/enrollments/[enrollmentId]/finish"]}
+      title={list.isSuccess ? undefined : ROUTE_TITLES["/enrollments/[enrollmentId]/finish"]}
       bottom={
         selfieId ? (
           <Button
@@ -89,18 +88,14 @@ function Body({ id }: { id: string }) {
       <QueryState query={list} ground="navy" placeholder={<PlaceholderBlock height={240} />}>
         {enrollment ? (
           <View style={styles.stack}>
-            <AppText variant="h3" role="heading" level={2}>
+            <AppText variant="h1" role="heading" level={1}>
               {`${dogName} walked ${Number(metresToMilesText(enrollment.goal_m))} miles`}
             </AppText>
             {selfieId ? (
-              <View style={styles.attached} accessibilityLiveRegion="polite">
-                <View style={styles.checkDisc}>
-                  <Check size={28} colour={colour.navy} />
-                </View>
-                <AppText variant="bodyStrong">Finish photo attached</AppText>
-              </View>
+              <AttachedPhoto label="Finish photo attached" />
             ) : (
               <SelfieStep
+                titled={false}
                 kind="finish"
                 target={{ enrollmentId: id }}
                 onAttached={(sid) => {
@@ -129,13 +124,4 @@ export default function FinishChallenge() {
 
 const styles = StyleSheet.create({
   stack: { gap: space.s18 },
-  attached: { alignItems: "center", gap: space.s12, paddingVertical: space.s24 },
-  checkDisc: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colour.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
 });

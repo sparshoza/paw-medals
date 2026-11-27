@@ -136,14 +136,6 @@ export default function Home() {
     <Screen
       ground="light"
       title={greeting(new Date().getHours())}
-      bottom={
-        dog ? (
-          <View style={{ gap: space.s8 }}>
-            <Button kind="primary" label="Start a walk" onPress={() => router.push("/walks/track")} />
-            <Button kind="secondary" label="Add a walk by hand" onPress={() => router.push("/walks/new")} />
-          </View>
-        ) : undefined
-      }
     >
       <QueryState query={dogs} ground="light" placeholder={<PlaceholderBlock height={64} />}>
         {dog ? (
@@ -152,6 +144,11 @@ export default function Home() {
             <DogSwitcher open={switching} onClose={() => setSwitching(false)} />
             <Stamps dog={dog} />
             <Race dog={dog} />
+            {/* In flow, not pinned: pinned buttons covered the race card, the way into the race. */}
+            <View style={{ gap: space.s8, marginTop: space.s12 }}>
+              <Button kind="primary" label="Start a walk" onPress={() => router.push("/walks/track")} />
+              <Button kind="secondary" label="Add a walk by hand" onPress={() => router.push("/walks/new")} />
+            </View>
             {config.demoMode ? <Guide /> : null}
           </>
         ) : (

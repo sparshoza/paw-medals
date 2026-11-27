@@ -1,4 +1,4 @@
-import type { Board } from "./race";
+import { standingLine, type Board } from "./race";
 import { metresToMilesText, ordinal } from "./units";
 
 const FLAGS: Record<string, string> = {
@@ -36,6 +36,34 @@ export function badgeSentence(badge: string, breed: string): string {
   if (!m) return badge;
   const place = ordinal(Number(m[2]));
   return m[1] === "senior" ? `${place} place, senior board` : `${place} place, ${m[1]} division`;
+}
+
+export type StandingItem = { text: string; icon: "medal" | "rosette" | null };
+
+/**
+ * "Where Biscuit stands": one line per board, division first, then badges in words. A podium
+ * badge that says the same as a standing line ("2nd of 3 in medium" and "2nd place, medium
+ * division") is merged into that line with the medal icon instead of being said twice.
+ */
+export function standingItems(
+  standings: { board: Board; rank: number; total: number }[],
+  badges: string[],
+  breed: string,
+): StandingItem[] {
+  const merged = new Set<string>();
+  const items: StandingItem[] = standings.map(({ board, rank, total }) => {
+    const podium = badges.find((b) => {
+      const m = PODIUM.exec(b);
+      return m !== null && m[1] === board && Number(m[2]) === rank;
+    });
+    if (podium) merged.add(podium);
+    return { text: standingLine(rank, total, board), icon: podium ? "medal" : null };
+  });
+  for (const b of badges) {
+    if (merged.has(b)) continue;
+    items.push({ text: badgeSentence(b, breed), icon: b === "best-in-breed" ? "rosette" : "medal" });
+  }
+  return items;
 }
 
 export function walkResultText(dogName: string, sentM: number, creditedM: number): string {

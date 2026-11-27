@@ -31,7 +31,17 @@ function filled(bg: string, fg: string, deeper: string): Look {
 export function buttonLook(kind: ButtonKind, surface: Surface): Look {
   const text = surfaceText(surface).primary;
   if (kind === "secondary") {
-    return { bg: "transparent", fg: text, deeper: colour.tintLight, border: text };
+    // Pressed shade stays dark on dark grounds: white text on tintLight would be about 1.2:1.
+    const deeper: Record<Surface, string> = {
+      navy: colour.navyRaised,
+      navyRaised: colour.navy,
+      cobalt: colour.cobaltDeep,
+      coral: colour.coral,
+      marigold: colour.stampEmpty,
+      white: colour.tintLight,
+      light: colour.tintLight,
+    };
+    return { bg: "transparent", fg: text, deeper: deeper[surface], border: text };
   }
   if (kind === "text") {
     const link = surface === "light" || surface === "white" ? colour.cobalt : text;

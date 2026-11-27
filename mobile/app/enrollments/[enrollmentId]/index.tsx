@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated from "react-native-reanimated";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { components } from "../../../src/api/schema";
@@ -19,9 +18,9 @@ import { AppText } from "../../../src/ui/AppText";
 import { Button } from "../../../src/ui/Button";
 import { ColourCard } from "../../../src/ui/ColourCard";
 import { InlineNotice } from "../../../src/ui/InlineNotice";
-import { useEntrance } from "../../../src/ui/motion";
 import { PlaceholderBlock } from "../../../src/ui/PlaceholderBlock";
 import { QueryState } from "../../../src/ui/QueryState";
+import { ROUTE_TITLES } from "../../../src/ui/routeTitles";
 import { Screen } from "../../../src/ui/Screen";
 import { space } from "../../../src/ui/tokens";
 
@@ -35,25 +34,11 @@ function utcDay(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** The stamp lands as it appears: scale 1.15 to 1 with a fade (a fade alone under reduced motion). */
-function Landing({ children }: { children: ReactNode }) {
-  const style = useEntrance("stampLand");
-  return <Animated.View style={style}>{children}</Animated.View>;
-}
-
-function DidIt({ text }: { text: string }) {
+/** Native: say it once when the goal is reached. On web the card's own line is in a live region. */
+function useAnnounceReached(text: string | null) {
   useEffect(() => {
-    if (!isWeb()) announce(text);
+    if (text && !isWeb()) announce(text);
   }, [text]);
-  return (
-    <Landing>
-      <View accessibilityLiveRegion="polite">
-        <ColourCard variant="white">
-          <AppText variant="h3" role="heading">{text}</AppText>
-        </ColourCard>
-      </View>
-    </Landing>
-  );
 }
 
 function Shortcut({
@@ -127,7 +112,7 @@ function Shortcut({
       <View style={styles.stack}>
         <AppText variant="h3" role="heading">{`Short on time? Log the rest of ${dogName}'s walks.`}</AppText>
         <AppText variant="body">
-          Demo shortcut. Sends real walk entries across the last two weeks, each inside the daily cap.
+          In this demo, a shortcut sends real walk entries across the last two weeks, each inside the daily cap.
         </AppText>
         {result ? <InlineNotice kind={result.kind}>{result.text}</InlineNotice> : null}
         <Button
@@ -152,6 +137,9 @@ function Detail({ id }: { id: string }) {
   const identity = list.data?.find((e) => e.id === id);
   const dog = dogs.data?.find((d) => d.id === identity?.dog_id) ?? activeDog;
   const dogName = dog?.name ?? "Your dog";
+  const merged = identity ? { ...identity, ...(detail.data ?? {}) } : null;
+  const reachedNow = merged !== null && merged.finished_at === null && merged.progress_m >= merged.goal_m;
+  useAnnounceReached(reachedNow ? `${dogName} did it. One photo to finish.` : null);
 
   const body = (() => {
     if (!identity) {
@@ -164,19 +152,19 @@ function Detail({ id }: { id: string }) {
     const isPersona = id === session?.personaEnrollmentId;
     return (
       <>
-        <StampCard
-          enrollment={e}
-          dogName={dogName}
-          size="large"
-          {...(finished
-            ? { onPress: () => router.push({ pathname: "/enrollments/[enrollmentId]/reward", params: { enrollmentId: id } }) }
-            : reached
-              ? { onPress: () => router.push({ pathname: "/enrollments/[enrollmentId]/finish", params: { enrollmentId: id } }) }
-              : {})}
-        />
-        {reached && !finished ? (
-          <DidIt text={`${dogName} did it. One photo to finish.`} />
-        ) : null}
+        {/* The card flips to "did it" with its own finish button: one sentence, one action. */}
+        <View accessibilityLiveRegion="polite">
+          <StampCard
+            enrollment={e}
+            dogName={dogName}
+            size="large"
+            {...(finished
+              ? { onPress: () => router.push({ pathname: "/enrollments/[enrollmentId]/reward", params: { enrollmentId: id } }) }
+              : reached
+                ? { onPress: () => router.push({ pathname: "/enrollments/[enrollmentId]/finish", params: { enrollmentId: id } }) }
+                : {})}
+          />
+        </View>
         <AppText variant="body">Up to 10 miles count per day</AppText>
         {!finished && !reached ? (
           config.demoMode ? (
@@ -209,12 +197,18 @@ export default function StampCardDetail() {
   const { enrollmentId } = useLocalSearchParams<{ enrollmentId: string }>();
   const dogs = useDogs();
   const dog = useActiveDog(dogs.data);
+  const list = useEnrollments();
+  const detail = useEnrollment(String(enrollmentId));
+  const identity = list.data?.find((e) => e.id === enrollmentId);
+  const progress = detail.data?.progress_m ?? identity?.progress_m ?? 0;
+  // At the goal the card's own button is the next step; walking more adds nothing to this card.
+  const atGoal = identity !== undefined && progress >= identity.goal_m;
   return (
     <Screen
       ground="light"
-      title="Stamp card"
+      title={ROUTE_TITLES["/enrollments/[enrollmentId]"]}
       bottom={
-        dog ? (
+        dog && !atGoal ? (
           <View style={styles.stack}>
             <Button kind="primary" label="Start a walk" onPress={() => router.push("/walks/track")} />
             <Button kind="secondary" label="Add a walk by hand" onPress={() => router.push("/walks/new")} />

@@ -5,9 +5,9 @@ import { useDogs, useLeaderboard, useRaces, useRun, useRuns, type Board } from "
 import type { components } from "../../../src/api/schema";
 import { RouteTrace } from "../../../src/art/RouteTrace";
 import { config } from "../../../src/config";
-import { badgeSentence, flagCopy } from "../../../src/domain/copy";
+import { flagCopy, standingItems } from "../../../src/domain/copy";
 import { DIVISIONS } from "../../../src/domain/dogs";
-import { distanceLabel, resultView, standingLine } from "../../../src/domain/race";
+import { distanceLabel, resultView } from "../../../src/domain/race";
 import { durationText, kmText, paceText, spokenDuration } from "../../../src/domain/units";
 import { RewardBox } from "../../../src/features/RewardBox";
 import { StandingCard } from "../../../src/features/StandingCard";
@@ -79,7 +79,7 @@ function Measured({ elapsedS, distanceM }: { elapsedS: number | null; distanceM:
   return (
     <View style={styles.block}>
       {elapsedS !== null ? (
-        <AppText variant="displayXL" accessibilityLabel={`Time ${spokenDuration(elapsedS)}`}>
+        <AppText variant="display" accessibilityLabel={`Time ${spokenDuration(elapsedS)}`}>
           {durationText(elapsedS)}
         </AppText>
       ) : null}
@@ -168,12 +168,8 @@ export default function RunResult() {
 
   if (view === "held") {
     return (
-      <Screen
-        ground="navy"
-        title={title}
-        bottom={config.demoMode ? <Button kind="secondary" label="Open the review desk" onPress={() => router.push("/desk")} /> : undefined}
-      >
-        <AppText variant="h1" role="heading" level={2}>
+      <Screen ground="navy">
+        <AppText variant="h1" role="heading" level={1}>
           Held for review
         </AppText>
         <StatusChip status="held" />
@@ -186,15 +182,21 @@ export default function RunResult() {
           </AppText>
           <AppText variant="body">{NEXT_STEPS}</AppText>
         </View>
-        {config.demoMode ? <AppText variant="body">In this demo you are also the reviewer.</AppText> : null}
+        {/* The next step sits with the copy, not pinned under a gap: the held run is the moment. */}
+        {config.demoMode ? (
+          <View style={styles.next}>
+            <AppText variant="body">In this demo you are also the reviewer.</AppText>
+            <Button kind="primary" label="Open the review desk" onPress={() => router.push("/desk")} />
+          </View>
+        ) : null}
       </Screen>
     );
   }
 
   if (view === "rejected") {
     return (
-      <Screen ground="navy" title={title} bottom={seeBoard}>
-        <AppText variant="h1" role="heading" level={2}>
+      <Screen ground="navy" bottom={seeBoard}>
+        <AppText variant="h1" role="heading" level={1}>
           Not counted
         </AppText>
         <StatusChip status="leftOut" />
@@ -213,41 +215,27 @@ export default function RunResult() {
     ["overall", overallBoard.data?.entries],
   ];
   const boardsReady = boards.every(([, entries]) => entries !== undefined);
-  const lines: string[] = [];
+  const standings: { board: Board; rank: number; total: number }[] = [];
   const badges = new Set<string>();
   let breed = "";
   for (const [b, entries] of boards) {
     const mine = entries?.find((e) => e.mine && e.run_id === runId);
     if (!mine || !entries) continue;
-    lines.push(standingLine(mine.rank, entries.length, b));
+    standings.push({ board: b, rank: mine.rank, total: entries.length });
     breed = mine.breed;
     mine.badges.forEach((x) => badges.add(x));
   }
   const badgeList = [...badges];
-  for (const b of badgeList) lines.push(badgeSentence(b, breed));
+  const lines = standingItems(standings, badgeList, breed);
   const podium = badgeList.some((b) => PODIUM.test(b));
   const raceKnown = race !== undefined;
   const points = stored.state?.points ?? [];
   const kmLabel = race ? distanceLabel(race.distance_m) : "5K";
 
+  // Nothing is pinned: the framed print is the keepsake, and the actions follow the reward box.
   return (
-    <Screen
-      ground="navy"
-      title={title}
-      bottom={
-        <View style={styles.buttons}>
-          {seeBoard}
-          {config.demoMode ? (
-            <Button
-              kind="secondary"
-              label="Now try to break the rules"
-              onPress={() => router.push({ pathname: "/races/[slug]/enter", params: { slug } })}
-            />
-          ) : null}
-        </View>
-      }
-    >
-      <AppText variant="h1" role="heading" level={2}>
+    <Screen ground="navy">
+      <AppText variant="h1" role="heading" level={1}>
         {`${dogName} finished the ${kmLabel}`}
       </AppText>
       <StatusChip status="ranked" />
@@ -267,17 +255,35 @@ export default function RunResult() {
       <AppText variant="body">{validatedLine(stored.state)}</AppText>
       {data.flags.includes("approved") ? <AppText variant="body">{flagCopy("approved")}</AppText> : null}
       {raceKnown ? (
-        <RewardBox kind="race" runId={runId} dogName={dogName} medalName={race.medal_name} raceTitle={race.title} podium={podium} />
+        <RewardBox
+          kind="race"
+          runId={runId}
+          dogName={dogName}
+          medalName={race.medal_name}
+          raceTitle={race.title}
+          podium={podium}
+        />
       ) : open.isError || past.isError ? (
         <InlineNotice kind="error">The reward box could not be loaded. Try again in a moment.</InlineNotice>
       ) : (
         <Placeholder />
       )}
+      <View style={styles.buttons}>
+        {seeBoard}
+        {config.demoMode ? (
+          <Button
+            kind="text"
+            label="Now try to break the rules"
+            onPress={() => router.push({ pathname: "/races/[slug]/enter", params: { slug } })}
+          />
+        ) : null}
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   block: { gap: space.s8 },
-  buttons: { gap: space.s12 },
+  buttons: { gap: space.s12, marginTop: space.s12 },
+  next: { gap: space.s12, marginTop: space.s12 },
 });

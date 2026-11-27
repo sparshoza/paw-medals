@@ -34,6 +34,7 @@ const REPLAY_TICKS = 30;
 
 const KEEP_OPEN =
   "Keep Paw Medals open during the walk. Tracking stops while the phone sleeps or another app is in front, and that part of the walk is not counted.";
+const REPLAY_LINE = "Replaying a recorded synthetic walk";
 const WEB_NOTE =
   "A browser cannot track a real walk, so this replays a recorded one. To count a real walk, add it by hand.";
 const DENIED =
@@ -58,28 +59,31 @@ function useWalkTrack(enabled: boolean) {
     if (!enabled) return;
     let live = true;
     startedAt.current = Date.now();
-    const clock = setInterval(() => setElapsedS((Date.now() - startedAt.current) / 1000), 1000);
 
     if (isWeb()) {
       const all = TRACKS.good_5k.points.slice(0, REPLAY_POINTS);
+      const t0 = Date.parse(all[0]?.t ?? "");
       const step = Math.ceil(all.length / REPLAY_TICKS);
       let shown = 0;
       const timer = setInterval(() => {
         shown = Math.min(all.length, shown + step);
-        setPoints(all.slice(0, shown));
+        const drawn = all.slice(0, shown);
+        setPoints(drawn);
+        // The recorded walk's own time, as the live run shows: wall-clock seconds beside the
+        // replayed distance would read as an impossible pace.
+        setElapsedS((Date.parse(drawn[drawn.length - 1]?.t ?? "") - t0) / 1000 || 0);
         if (shown >= all.length) {
           clearInterval(timer);
-          clearInterval(clock);
-          setElapsedS(REPLAY_MS / 1000);
           setStatus("replayed");
         }
       }, REPLAY_MS / REPLAY_TICKS);
       return () => {
         live = false;
         clearInterval(timer);
-        clearInterval(clock);
       };
     }
+
+    const clock = setInterval(() => setElapsedS((Date.now() - startedAt.current) / 1000), 1000);
 
     let last: Fix | null = null;
     (async () => {
@@ -175,14 +179,11 @@ function Walk({ dog }: { dog: DogOut }) {
 
   return (
     <>
-      <AppText variant="h3">{`Walking ${dog.name}`}</AppText>
+      <AppText variant="h3" role="heading" level={1}>{`Walking ${dog.name}`}</AppText>
       {web ? (
-        <>
-          <AppText variant="bodyStrong">Replaying a recorded synthetic walk</AppText>
-          <AppText variant="small" colour="onNavyMuted">
-            {WEB_NOTE}
-          </AppText>
-        </>
+        <AppText variant="small" colour="onNavyMuted">
+          {`${REPLAY_LINE}. ${WEB_NOTE}`}
+        </AppText>
       ) : (
         <AppText variant="small" colour="onNavyMuted">
           {KEEP_OPEN}
@@ -207,7 +208,8 @@ function Walk({ dog }: { dog: DogOut }) {
             ground="navy"
             view="live"
             distanceM={distanceM}
-            targetKm={Math.max(1, Math.ceil(distanceM / 1000))}
+            label={`Route so far, ${metresToMilesText(distanceM)} miles`}
+            fit
           />
           {track.status === "asking" || (track.status === "tracking" && track.points.length === 0) ? (
             <AppText variant="small" colour="onNavyMuted">
@@ -220,6 +222,15 @@ function Walk({ dog }: { dog: DogOut }) {
       <View style={styles.actions}>
         {canFinish ? (
           <Button kind="primary" tall label="Finish the walk" pendingLabel="Saving the walk" pending={pending} onPress={finish} />
+        ) : web && track.status === "replaying" ? (
+          <Button
+            kind="primary"
+            tall
+            label="Finish the walk"
+            disabled
+            disabledReason="Finishes when the replay ends"
+            onPress={finish}
+          />
         ) : live && !web ? (
           <Button kind="secondary" label="Discard" onPress={discard} />
         ) : null}
@@ -235,9 +246,14 @@ function Body() {
   const dog = useActiveDog(dogs.data);
   if (!dog) {
     return (
-      <InlineNotice kind="info" action={{ label: "Add a dog", onPress: () => router.push("/dogs/new") }}>
-        Add a dog first, then walk with it here.
-      </InlineNotice>
+      <>
+        <AppText variant="h3" role="heading" level={1}>
+          {ROUTE_TITLES["/walks/track"]}
+        </AppText>
+        <InlineNotice kind="info" action={{ label: "Add a dog", onPress: () => router.push("/dogs/new") }}>
+          Add a dog first, then walk with it here.
+        </InlineNotice>
+      </>
     );
   }
   return <Walk dog={dog} />;
@@ -245,8 +261,9 @@ function Body() {
 
 export default function TrackedWalk() {
   const dogs = useDogs();
+  // One heading: the walk itself ("Walking Biscuit"). The generic title only stands in while loading.
   return (
-    <Screen ground="navy" title={ROUTE_TITLES["/walks/track"]}>
+    <Screen ground="navy" title={dogs.isSuccess ? undefined : ROUTE_TITLES["/walks/track"]} fill>
       <QueryState query={dogs} ground="navy" placeholder={<PlaceholderBlock height={320} />}>
         <Body />
       </QueryState>

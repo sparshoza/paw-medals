@@ -150,11 +150,20 @@ beforeEach(async () => {
   await AsyncStorage.clear();
 });
 
+const REPLAY_NOTE =
+  "Replaying a recorded synthetic walk about 80 times faster than real time. The timestamps sent keep the recorded spacing, so the server measures the recorded pace.";
+
 describe("replay", () => {
   test("shows the header, the replay note, the clock and no End early", async () => {
     await open("replay");
     expect(await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3")).toBeTruthy();
-    expect(screen.getByText(/Demo replay: a recorded 5K walk/)).toBeTruthy();
+    // One heading: the dog and race line is the h1, no generic "Live run" label above it.
+    expect(screen.getByRole("header", { name: "Biscuit, Dog 5K, Nov 27 to Dec 3" }).props["aria-level"]).toBe(1);
+    expect(screen.queryByRole("header", { name: "Live run" })).toBeNull();
+    expect(screen.getByText(REPLAY_NOTE)).toBeTruthy();
+    // The distance is printed once, by the kilometre strip.
+    expect(screen.queryByText(/km of 5 km/)).toBeNull();
+    expect(screen.getByText(/of 5 km$/)).toBeTruthy();
     expect(screen.getByText("10:00")).toBeTruthy();
     expect(screen.getByText("100 points accepted by the server")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "End early" })).toBeNull();
@@ -405,7 +414,7 @@ describe("routing and missing state", () => {
       }) as typeof fetch,
     };
     await open("replay", slow);
-    await screen.findByText("Demo replay: a recorded 5K walk is sent to the server as if it were happening now, so the race rules run for real.");
+    await screen.findByText(REPLAY_NOTE);
     expect(screen.queryByText(/Dog 5K, Nov 27 to Dec 3/)).toBeNull();
     release();
     expect(await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3")).toBeTruthy();

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet, Text, View } from "react-native";
 import { trapTarget } from "./focusTrap";
-import { Screen } from "./Screen";
+import { canPin, Screen } from "./Screen";
 import { Button } from "./Button";
 import { ColourCard, useCardText } from "./ColourCard";
 import { RadioList } from "./RadioList";
@@ -151,6 +151,31 @@ describe("Screen", () => {
     );
     const h = screen.getByRole("header");
     expect(h.props["aria-level"]).toBe(1);
+  });
+
+  test("the action area pins only on a tall screen at normal text sizes", () => {
+    expect(canPin(844, 1)).toBe(true);
+    expect(canPin(700, 1.3)).toBe(true);
+    expect(canPin(560, 1)).toBe(false);
+    expect(canPin(844, 2)).toBe(false);
+  });
+
+  test("at a large text scale the action area scrolls with the content, after it", async () => {
+    // The jest window reports fontScale 2.
+    await render(
+      <Screen ground="light" bottom={<Text>action</Text>}>
+        <Text>body</Text>
+      </Screen>,
+    );
+    const action = screen.getByText("action");
+    type Node = { type?: unknown; parent: Node | null };
+    let node: Node | null = action as unknown as Node;
+    let insideScroll = false;
+    while (node) {
+      if (node.type === "RCTScrollView") insideScroll = true;
+      node = node.parent;
+    }
+    expect(insideScroll).toBe(true);
   });
 });
 

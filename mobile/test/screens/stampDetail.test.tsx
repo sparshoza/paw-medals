@@ -116,7 +116,7 @@ describe("Stamp card detail", () => {
     expect(await screen.findByText(SHORTCUT_TITLE)).toBeOnTheScreen();
     expect(
       screen.getByText(
-        "Demo shortcut. Sends real walk entries across the last two weeks, each inside the daily cap.",
+        "In this demo, a shortcut sends real walk entries across the last two weeks, each inside the daily cap.",
       ),
     ).toBeOnTheScreen();
   });
@@ -152,6 +152,10 @@ describe("Stamp card detail", () => {
     await open(fake);
     await fireEvent.press(await screen.findByRole("button", { name: "Log the rest of the walks" }));
     expect(await screen.findByText("Biscuit did it. One photo to finish.")).toBeOnTheScreen();
+    // Said once, on the card itself, and the walk buttons give way to the card's own button.
+    expect(screen.getAllByText(/did it/)).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Start a walk" })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Add a walk by hand" })).toBeNull();
 
     const posts = fake.calls.filter((c) => c.method === "POST" && c.path === "/api/v1/walks");
     const bodies = posts.map(
