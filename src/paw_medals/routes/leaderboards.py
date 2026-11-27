@@ -44,28 +44,20 @@ def _badges(runs: list[RankedRun]) -> dict[uuid.UUID, list[str]]:
     return badges
 
 
-@router.get("/races/{slug}/leaderboard")
-def leaderboard(
-    slug: str,
-    board: Board = "overall",
-    sandbox: Sandbox = Depends(current_sandbox),
-    db: Session = Depends(get_db),
-) -> LeaderboardOut:
-    race = db.scalars(select(Race).where(Race.slug == slug)).first()
-    if race is None:
-        raise ProblemError(404, "not-found", "Not found", "No such race.")
+def visible_ranked_runs(db: Session, sandbox: Sandbox, race_id: uuid.UUID) -> list[RankedRun]:
+    """Ranked runs a caller may see: shared rows plus their own sandbox, in finish order."""
     rows = db.execute(
         select(Run, Dog.name)
         .join(Dog, Dog.id == Run.dog_id)
         .where(
-            Run.race_id == race.id,
+            Run.race_id == race_id,
             Run.status == "ranked",
             Run.elapsed_s.is_not(None),
             or_(Run.sandbox_id.is_(None), Run.sandbox_id == sandbox.id),
         )
         .order_by(Run.finished_at, Run.id)
     ).all()
-    runs = [
+    return [
         RankedRun(
             run_id=run.id,
             dog_name=name,
@@ -76,6 +68,19 @@ def leaderboard(
         )
         for run, name in rows
     ]
+
+
+@router.get("/races/{slug}/leaderboard")
+def leaderboard(
+    slug: str,
+    board: Board = "overall",
+    sandbox: Sandbox = Depends(current_sandbox),
+    db: Session = Depends(get_db),
+) -> LeaderboardOut:
+    race = db.scalars(select(Race).where(Race.slug == slug)).first()
+    if race is None:
+        raise ProblemError(404, "not-found", "Not found", "No such race.")
+    runs = visible_ranked_runs(db, sandbox, race.id)
     badges = _badges(runs)
     if board == "overall":
         pool = runs

@@ -1,0 +1,86 @@
+import io
+from datetime import date
+
+from PIL import Image, ImageDraw
+
+from paw_medals.rewards.render import (
+    CAPTION_MAX_CHARS,
+    caption_for,
+    distance_label,
+    fit_caption,
+    render_framed_print,
+    render_podium_print,
+    render_reward_card,
+)
+
+
+def _selfie(size: tuple[int, int] = (300, 200)) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", size, "#3657E8").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _open(data: bytes) -> Image.Image:
+    img = Image.open(io.BytesIO(data))
+    img.load()
+    return img
+
+
+def test_framed_print_is_1200x1500_png() -> None:
+    img = _open(render_framed_print(_selfie(), "Biscuit, 100 Mile Challenge!"))
+    assert (img.format, img.size) == ("PNG", (1200, 1500))
+
+
+def test_framed_print_accepts_jpeg_and_tall_photo() -> None:
+    buf = io.BytesIO()
+    Image.new("RGB", (100, 400), "#FFA63D").save(buf, format="JPEG")
+    img = _open(render_framed_print(buf.getvalue(), "Rex"))
+    assert img.size == (1200, 1500)
+
+
+def test_reward_card_is_1200x800_png() -> None:
+    data = render_reward_card("Biscuit", "100 Mile Challenge", "100 miles", date(2026, 11, 27))
+    img = _open(data)
+    assert (img.format, img.size) == ("PNG", (1200, 800))
+
+
+def test_podium_print_is_png() -> None:
+    img = _open(render_podium_print("Biscuit", "November 5K", "medium", 1, 1500))
+    assert (img.format, img.size) == ("PNG", (1200, 1200))
+
+
+def test_long_caption_is_truncated_and_fits() -> None:
+    caption = caption_for("Bartholomew Maximilian", "The Extremely Long Challenge Title")
+    assert len(caption) <= CAPTION_MAX_CHARS
+    assert caption.endswith("...")
+    draw = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+    fitted, font = fit_caption(draw, "W" * CAPTION_MAX_CHARS, 1200 - 160, 64)
+    left, _, right, _ = draw.textbbox((0, 0), fitted, font=font)
+    assert right - left <= 1200 - 160
+
+
+def test_forty_char_caption_fits_in_rendered_width() -> None:
+    draw = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+    text = "M" * 40
+    fitted, font = fit_caption(draw, text, 1200 - 160, 64)
+    left, _, right, _ = draw.textbbox((0, 0), fitted, font=font)
+    assert right - left <= 1200 - 160
+
+
+def test_short_caption_untouched() -> None:
+    assert caption_for("Rex", "5K") == "Rex, 5K!"
+
+
+def test_distance_labels() -> None:
+    assert distance_label(160934) == "100 miles"
+    assert distance_label(80467) == "50 miles"
+    assert distance_label(5000) == "5K"
+    assert distance_label(10000) == "10K"
+    assert distance_label(1609) == "1 mile"
+
+
+def test_card_is_flat_palette() -> None:
+    img = _open(render_reward_card("Biscuit", "Title", "5K", date(2026, 1, 1))).convert("RGB")
+    colours = {c for _, c in img.getcolors(maxcolors=1_000_000) or []}
+    assert img.getpixel((2, 2)) == (0x1C, 0x1F, 0x3B)
+    assert (0xFF, 0xA6, 0x3D) in colours
