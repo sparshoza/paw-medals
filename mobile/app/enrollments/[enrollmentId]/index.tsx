@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { router, useLocalSearchParams } from "expo-router";
@@ -7,7 +7,10 @@ import type { components } from "../../../src/api/schema";
 import { problemMessage } from "../../../src/api/messages";
 import { asProblem, unwrap } from "../../../src/api/problem";
 import { qk, useDogs, useEnrollment, useEnrollments } from "../../../src/api/queries";
+import { announce } from "../../../src/ui/a11y";
+import { isWeb } from "../../../src/platform";
 import { config } from "../../../src/config";
+import { metresToMilesText } from "../../../src/domain/units";
 import { runShortcut } from "../../../src/domain/shortcut";
 import { StampCard } from "../../../src/features/StampCard";
 import { useActiveDog } from "../../../src/features/useActiveDog";
@@ -38,67 +41,93 @@ function Landing({ children }: { children: ReactNode }) {
   return <Animated.View style={style}>{children}</Animated.View>;
 }
 
+function DidIt({ text }: { text: string }) {
+  useEffect(() => {
+    if (!isWeb()) announce(text);
+  }, [text]);
+  return (
+    <Landing>
+      <View accessibilityLiveRegion="polite">
+        <ColourCard variant="white">
+          <AppText variant="h3" role="heading">{text}</AppText>
+        </ColourCard>
+      </View>
+    </Landing>
+  );
+}
+
 function Shortcut({
   enrollment,
   dogName,
-  onDone,
 }: {
   enrollment: Summary;
   dogName: string;
-  onDone(): Promise<void>;
 }) {
   const api = useApi();
   const { session } = useSession();
   const queryClient = useQueryClient();
+  const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<{ kind: "error" | "info"; text: string } | null>(null);
 
   async function run() {
+    if (busy.current) return;
+    busy.current = true;
     setResult(null);
     setPending(true);
-    const now = new Date();
-    const todayUtc = utcDay(now);
-    const outcome = await runShortcut({
-      remainingM: Math.max(0, enrollment.goal_m - enrollment.progress_m),
-      todayUtc,
-      enrollmentCreatedAt: `${utcDay(new Date(now.getTime() - PERSONA_ENROLLED_DAYS_AGO * DAY_MS))}T00:00:00Z`,
-      isPersonaEnrollment: enrollment.id === session?.personaEnrollmentId,
-      postWalk: async (distanceM, walkedOn) =>
-        unwrap(
-          await api.POST("/api/v1/walks", {
-            body: { dog_id: enrollment.dog_id, distance_m: distanceM, walked_on: walkedOn, source: "manual" },
-          }),
-        ),
-    });
-    if (outcome.requests > 0) {
-      await queryClient.invalidateQueries({ queryKey: qk.enrollments() });
-    }
-    setPending(false);
-    if (outcome.status === "partial") {
-      setResult({
-        kind: "error",
-        text: `Some walks were added, but not all. ${problemMessage(asProblem(outcome.error))}`,
+    try {
+      const now = new Date();
+      const todayUtc = utcDay(now);
+      const outcome = await runShortcut({
+        remainingM: Math.max(0, enrollment.goal_m - enrollment.progress_m),
+        todayUtc,
+        enrollmentCreatedAt: `${utcDay(new Date(now.getTime() - PERSONA_ENROLLED_DAYS_AGO * DAY_MS))}T00:00:00Z`,
+        isPersonaEnrollment: enrollment.id === session?.personaEnrollmentId,
+        postWalk: async (distanceM, walkedOn) =>
+          unwrap(
+            await api.POST("/api/v1/walks", {
+              body: { dog_id: enrollment.dog_id, distance_m: distanceM, walked_on: walkedOn, source: "manual" },
+            }),
+          ),
       });
-    } else if (outcome.status === "not-available") {
-      setResult({
-        kind: "info",
-        text:
-          outcome.reason === "no-room"
-            ? `The last two weeks have no room left for the rest of ${dogName}'s miles, so nothing was added.`
-            : "The shortcut only works on the demo dog's 100 mile challenge.",
-      });
-    } else {
-      await onDone();
+      if (outcome.requests > 0) {
+        await queryClient.invalidateQueries({ queryKey: qk.enrollments() });
+      }
+      if (outcome.status === "partial") {
+        setResult({
+          kind: "error",
+          text: `Some walks were added, but not all. ${problemMessage(asProblem(outcome.error))}`,
+        });
+      } else if (outcome.status === "not-available") {
+        setResult({
+          kind: "info",
+          text:
+            outcome.reason === "no-room"
+              ? `The last two weeks have no room left for the rest of ${dogName}'s miles, so nothing was added.`
+              : "The shortcut only works on the demo dog's 100 mile challenge.",
+        });
+      } else {
+        // The loop trusts the refetched progress, not its own sum.
+        const fresh = queryClient.getQueryData<components["schemas"]["EnrollmentOut"]>(qk.enrollment(enrollment.id));
+        if (fresh && fresh.progress_m < fresh.goal_m) {
+          setResult({
+            kind: "info",
+            text: `Added walks. ${metresToMilesText(fresh.goal_m - fresh.progress_m)} miles still to go.`,
+          });
+        }
+      }
+    } finally {
+      busy.current = false;
+      setPending(false);
     }
   }
 
   return (
     <ColourCard variant="white">
       <View style={styles.stack}>
-        <AppText variant="bodyStrong">Demo shortcut</AppText>
         <AppText variant="h3" role="heading">{`Short on time? Log the rest of ${dogName}'s walks.`}</AppText>
         <AppText variant="body">
-          Sends real walk entries across the last two weeks, each inside the daily cap.
+          Demo shortcut. Sends real walk entries across the last two weeks, each inside the daily cap.
         </AppText>
         {result ? <InlineNotice kind={result.kind}>{result.text}</InlineNotice> : null}
         <Button
@@ -146,11 +175,7 @@ function Detail({ id }: { id: string }) {
               : {})}
         />
         {reached && !finished ? (
-          <Landing>
-            <ColourCard variant="white">
-              <AppText variant="h3" role="heading">{`${dogName} did it. One photo to finish.`}</AppText>
-            </ColourCard>
-          </Landing>
+          <DidIt text={`${dogName} did it. One photo to finish.`} />
         ) : null}
         <AppText variant="body">Up to 10 miles count per day</AppText>
         {!finished && !reached ? (
@@ -159,9 +184,6 @@ function Detail({ id }: { id: string }) {
               <Shortcut
                 enrollment={e}
                 dogName={dogName}
-                onDone={async () => {
-                  await list.refetch();
-                }}
               />
             ) : (
               <InlineNotice kind="info">

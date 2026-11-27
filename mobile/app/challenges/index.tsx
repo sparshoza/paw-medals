@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -86,6 +86,7 @@ function List({ dog }: { dog: DogOut }) {
   const queryClient = useQueryClient();
   const challenges = useChallenges();
   const enrollments = useEnrollments();
+  const inFlight = useRef(new Set<string>());
   const [joining, setJoining] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -93,6 +94,8 @@ function List({ dog }: { dog: DogOut }) {
     list?.find((e) => e.dog_id === dog.id && e.challenge_slug === slug);
 
   async function join(slug: string) {
+    if (inFlight.current.has(slug)) return;
+    inFlight.current.add(slug);
     setError(null);
     setJoining(slug);
     try {
@@ -123,6 +126,7 @@ function List({ dog }: { dog: DogOut }) {
       }
       setError(problemMessage(problem));
     } finally {
+      inFlight.current.delete(slug);
       setJoining(null);
     }
   }

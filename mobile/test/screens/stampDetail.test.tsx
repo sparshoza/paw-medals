@@ -103,9 +103,10 @@ describe("Stamp card detail", () => {
   test("the shortcut card is labelled as a demo shortcut on the persona enrollment", async () => {
     await open(personaApi());
     expect(await screen.findByText(SHORTCUT_TITLE)).toBeOnTheScreen();
-    expect(screen.getByText("Demo shortcut")).toBeOnTheScreen();
     expect(
-      screen.getByText("Sends real walk entries across the last two weeks, each inside the daily cap."),
+      screen.getByText(
+        "Demo shortcut. Sends real walk entries across the last two weeks, each inside the daily cap.",
+      ),
     ).toBeOnTheScreen();
   });
 
@@ -178,5 +179,35 @@ describe("Stamp card detail", () => {
     await waitFor(() => expect(screen.getByText(/This demo session has used all its changes/)).toBeOnTheScreen());
     expect(screen.getByText(/Some walks were added/)).toBeOnTheScreen();
     expect(n).toBe(2);
+  });
+
+  test("a run that ends short of the goal says how far is left and frees the button", async () => {
+    jest.useFakeTimers({ now: NOW, doNotFake: [...KEEP_REAL] });
+    let progress = personaEnrollment.progress_m;
+    const fake = fakeApi({
+      "GET /api/v1/dogs": () => [biscuit],
+      "GET /api/v1/enrollments": () => [{ ...personaEnrollment, progress_m: progress }],
+      "GET /api/v1/enrollments/:id": () => ({ ...personaEnrollmentDetail, progress_m: progress }),
+      "POST /api/v1/walks": () => {
+        // Credits are always 1 mile, so the loop ends after 8 requests, short of the goal.
+        progress += 1609;
+        return { credited_m: 1609, flagged: false };
+      },
+    });
+    await open(fake);
+    await fireEvent.press(await screen.findByRole("button", { name: "Log the rest of the walks" }));
+    expect(await screen.findByText(/Added walks\. 29\.6 miles still to go\./)).toBeOnTheScreen();
+    expect(screen.getByLabelText("Log the rest of the walks")).toBeEnabled();
+  });
+
+  test("two taps in one frame post one run of walks", async () => {
+    jest.useFakeTimers({ now: NOW, doNotFake: [...KEEP_REAL] });
+    const fake = personaApi();
+    await open(fake);
+    const button = await screen.findByRole("button", { name: "Log the rest of the walks" });
+    await Promise.all([fireEvent.press(button), fireEvent.press(button)]);
+    await screen.findByText("Biscuit did it. One photo to finish.");
+    expect(fake.calls.filter((c) => c.method === "POST")).toHaveLength(6);
+    await waitFor(() => expect(screen.queryByLabelText("Log the rest of the walks")).toBeNull());
   });
 });
