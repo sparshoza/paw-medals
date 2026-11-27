@@ -145,6 +145,7 @@ async function open(mode: "replay" | "gps", client = api()) {
 beforeEach(async () => {
   (isWeb as jest.Mock).mockReturnValue(true);
   jest.clearAllMocks();
+  mockStop.mockReset();
   mockReplayStore = makeStore(replayDefaults);
   mockGpsStore = makeStore(gpsDefaults);
   await AsyncStorage.clear();
@@ -160,6 +161,13 @@ describe("replay", () => {
     expect(screen.queryByRole("button", { name: "End early" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Take the finish selfie" })).toBeNull();
     expect(screen.getByRole("button", { name: "Skip to the finish" })).toBeTruthy();
+  });
+
+  test("keeps a phone awake during a replay too", async () => {
+    (isWeb as jest.Mock).mockReturnValue(false);
+    await open("replay");
+    await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3");
+    expect(activateKeepAwakeAsync).toHaveBeenCalled();
   });
 
   test("the clock is not a live region", async () => {
@@ -262,6 +270,25 @@ describe("gps", () => {
     expect(mockStop).toHaveBeenCalledTimes(1);
   });
 
+  test("finishing offline waits at most 10 s for the last points, then goes on", async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      mockStop.mockReturnValue(new Promise(() => {}));
+      await open("gps");
+      await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3");
+      await act(async () => mockGpsStore.set({ distanceM: FINISH_GATE_M }));
+      await fireEvent.press(screen.getByRole("button", { name: "Take the finish selfie" }));
+      expect(screen.getByText("Finishing. Waiting for signal to send the last points.")).toBeTruthy();
+      expect(screen.queryByText("Selfie page finish")).toBeNull();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10000);
+      });
+      expect(await screen.findByText("Selfie page finish")).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("keeps the screen awake while mounted and releases it on leaving", async () => {
     await open("gps");
     await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3");
@@ -353,6 +380,36 @@ describe("routing and missing state", () => {
     const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
     expect(saved.startSelfieDone).toBe(true);
     expect(saved.raceSlug).toBe(openRace.slug);
+  });
+
+  test("on the web, a run missing from the list does not mention the device", async () => {
+    await renderScreen(routes, {
+      initialUrl: `/runs/${RUN}/live`,
+      api: fakeApi({ "GET /api/v1/runs": () => [], "GET /api/v1/dogs": () => [biscuit] }),
+      session: live,
+    });
+    expect(await screen.findByText(/could not be found in this browser/)).toBeTruthy();
+  });
+
+  test("the header waits for the dogs so the name never flashes in", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const inner = fakeApi({
+      "GET /api/v1/runs": () => [summary],
+      "GET /api/v1/dogs": () => [biscuit],
+    });
+    const slow = {
+      calls: inner.calls,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input instanceof Request ? input.url : input).endsWith("/dogs")) await gate;
+        return inner.fetch(input, init);
+      }) as typeof fetch,
+    };
+    await open("replay", slow);
+    await screen.findByText("Demo replay: a recorded 5K walk is sent to the server as if it were happening now, so the race rules run for real.");
+    expect(screen.queryByText(/Dog 5K, Nov 27 to Dec 3/)).toBeNull();
+    release();
+    expect(await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3")).toBeTruthy();
   });
 
   test("on a phone, missing state points back to the race instead of dead-ending", async () => {

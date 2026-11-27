@@ -61,6 +61,20 @@ function goResult(runId: string) {
   router.replace(`/runs/${runId}/result` as Href);
 }
 
+/** Fixes only keep arriving while the phone is awake; a replay needs it on a phone too. */
+function useKeepScreenAwake(enabled: boolean): void {
+  useEffect(() => {
+    if (!enabled) return;
+    activateKeepAwakeAsync("run").catch(() => {});
+    return () => {
+      deactivateKeepAwake("run").catch(() => {});
+    };
+  }, [enabled]);
+}
+
+const STOP_WAIT_MS = 10000;
+const FINISHING = "Finishing. Waiting for signal to send the last points.";
+
 function pauseAndLeave() {
   router.replace("/race");
 }
@@ -163,6 +177,7 @@ function ReplayLive({ runId, state, header }: { runId: string; state: RunState; 
   const api = useApi();
   const r = useReplayRun({ runId, state, api });
   const leaving = useRef(false);
+  useKeepScreenAwake(!isWeb());
 
   useEffect(() => {
     if (r.status === "closed" && !leaving.current) {
@@ -215,13 +230,7 @@ function GpsLive({ runId, state, header }: { runId: string; state: RunState; hea
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // Fixes only keep arriving while the phone is awake.
-  useEffect(() => {
-    activateKeepAwakeAsync("run").catch(() => {});
-    return () => {
-      deactivateKeepAwake("run").catch(() => {});
-    };
-  }, []);
+  useKeepScreenAwake(true);
 
   useEffect(() => {
     if (g.status === "closed" && !leaving.current) {
@@ -235,10 +244,20 @@ function GpsLive({ runId, state, header }: { runId: string; state: RunState; hea
     leaving.current = true;
     setBusy(true);
     setConfirming(false);
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      // Everything buffered is sent before the finish photo, so the server sees the whole track.
-      await g.stop();
+      // Buffered points go first, but offline this could wait forever: after a while go on anyway.
+      // The queue stays stored and the engine sends it when the screen is open with a signal.
+      await Promise.race([
+        g.stop(),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, STOP_WAIT_MS);
+        }),
+      ]);
+    } catch {
+      // Nothing to wait for; the finish photo is still the next step.
     } finally {
+      clearTimeout(timer);
       goFinishSelfie(runId);
     }
   }
@@ -276,6 +295,7 @@ function GpsLive({ runId, state, header }: { runId: string; state: RunState; hea
                 {`Saving ${pointsText(g.queued)} on this phone until the signal is back`}
               </InlineNotice>
             ) : null}
+            {busy ? <InlineNotice kind="info">{FINISHING}</InlineNotice> : null}
             {stopped ? <StopNotice status={g.status as StopStatus} message={g.message} /> : null}
           </>
         }
@@ -313,7 +333,7 @@ export default function LiveRun() {
 
   const run = runs.data?.find((r) => r.id === runId);
   const dogName = dogs.data?.find((d) => d.id === (run?.dog_id ?? state?.dogId))?.name;
-  const header = run ? [dogName, run.race_title].filter(Boolean).join(", ") : "";
+  const header = run && !dogs.isPending ? [dogName, run.race_title].filter(Boolean).join(", ") : "";
   const finished = run !== undefined && run.status !== "open";
 
   useEffect(() => {
@@ -359,7 +379,9 @@ export default function LiveRun() {
             </>
           ) : (
             <AppText variant="body">
-              This run has no saved track on this device. Pause and leave, then start a new run when the race is open.
+              {isWeb()
+                ? "This run could not be found in this browser. Pause and leave, then start a new run when the race is open."
+                : "This run has no saved track on this device. Pause and leave, then start a new run when the race is open."}
             </AppText>
           )}
         </Screen>
