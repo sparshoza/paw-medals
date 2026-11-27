@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import type { Board } from "../domain/race";
 import { AppText } from "../ui/AppText";
 import { colour, radius, size, space } from "../ui/tokens";
@@ -18,7 +18,7 @@ export function BoardPicker({ boards, value, onChange }: Props) {
   const tabs = useRef<({ focus?: () => void } | null)[]>([]);
   const [focused, setFocused] = useState<number | null>(null);
   const selectedIndex = Math.max(0, boards.indexOf(value));
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
   const offsets = useRef<Record<string, { x: number; width: number }>>({});
 
   // Keep the selected tab visible, with a little of its neighbour showing.
