@@ -8,7 +8,6 @@ import { biscuit, openRace, pretzel, session } from "../fixtures";
 import { renderScreen } from "../render";
 
 jest.mock("../../src/platform", () => ({ isWeb: () => true }));
-jest.mock("../../src/ui/DemoBanner", () => ({ DemoBanner: () => null }));
 jest.mock("../../src/ui/a11y", () => ({ announce: jest.fn() }));
 jest.mock("../../src/config", () => ({
   config: new Proxy({}, { get: (_t, k) => (k === "demoMode" ? true : "") }),

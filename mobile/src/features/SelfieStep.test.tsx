@@ -11,7 +11,6 @@ jest.mock("../config", () => ({
   config: new Proxy({}, { get: (_t, k) => (k === "demoMode" ? mockDemo : "") }),
 }));
 jest.mock("../platform", () => ({ isWeb: jest.fn() }));
-jest.mock("../ui/DemoBanner", () => ({ DemoBanner: () => null }));
 jest.mock("../run/camera", () => ({
   ...jest.requireActual("../run/camera"),
   prepareUpload: jest.fn(),

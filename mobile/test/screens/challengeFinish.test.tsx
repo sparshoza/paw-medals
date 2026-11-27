@@ -6,7 +6,6 @@ import { biscuit, personaEnrollment, session } from "../fixtures";
 import { renderScreen } from "../render";
 
 jest.mock("../../src/platform", () => ({ isWeb: () => true }));
-jest.mock("../../src/ui/DemoBanner", () => ({ DemoBanner: () => null }));
 jest.mock("../../src/config", () => ({
   config: new Proxy({}, { get: (_t, k) => (k === "demoMode" ? true : "") }),
 }));

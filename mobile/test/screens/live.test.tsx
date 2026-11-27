@@ -12,7 +12,6 @@ import { biscuit, openRace, session } from "../fixtures";
 import { renderScreen } from "../render";
 
 jest.mock("../../src/platform", () => ({ isWeb: jest.fn() }));
-jest.mock("../../src/ui/DemoBanner", () => ({ DemoBanner: () => null }));
 jest.mock("../../src/ui/a11y", () => ({ announce: jest.fn() }));
 
 /** The run hooks are replaced by a store the test drives; the engines have their own tests. */

@@ -11,8 +11,6 @@ import { biscuit, openRace, pretzel, session } from "../fixtures";
 import { renderScreen } from "../render";
 
 jest.mock("../../src/platform", () => ({ isWeb: jest.fn() }));
-// The web shell chrome is not under test here (its banner trips expo-router's Slot style check in jest).
-jest.mock("../../src/ui/DemoBanner", () => ({ DemoBanner: () => null }));
 jest.mock("../../src/run/location", () => ({
   ...jest.requireActual("../../src/run/location"),
   requestLocation: jest.fn(),

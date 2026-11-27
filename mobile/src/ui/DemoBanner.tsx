@@ -18,15 +18,9 @@ export function DemoBanner() {
             accessibilityLabel="About"
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            style={[
-              styles.link,
-              focused && {
-                outlineStyle: "solid" as const,
-                outlineWidth: size.focusRing,
-                outlineOffset: size.focusOffset,
-                outlineColor: colour.yellow,
-              },
-            ]}
+            // One object, never an array: Link asChild merges styles through expo-router's Slot,
+            // which spreads an array into indexed keys and crashes react-native-web.
+            style={StyleSheet.flatten([styles.link, focused ? styles.focused : null])}
           >
             <AppText variant="small" style={styles.linkText}>
               About
@@ -50,5 +44,11 @@ const styles = StyleSheet.create({
     borderBottomColor: colour.navyRaised,
   },
   link: { minHeight: size.touch, minWidth: size.touch, justifyContent: "center", alignItems: "flex-end" },
+  focused: {
+    outlineStyle: "solid",
+    outlineWidth: size.focusRing,
+    outlineOffset: size.focusOffset,
+    outlineColor: colour.yellow,
+  },
   linkText: { textDecorationLine: "underline" },
 });

@@ -7,7 +7,6 @@ import { fakeApi, problemResponse } from "../fakeApi";
 import { biscuit, personaEnrollment, pretzel, session } from "../fixtures";
 import { renderScreen } from "../render";
 
-jest.mock("../../src/ui/DemoBanner", () => ({ DemoBanner: () => null }));
 jest.mock("../../src/ui/a11y", () => ({ announce: jest.fn() }));
 jest.mock("@react-native-community/datetimepicker", () => {
   const { TextInput: Input } = jest.requireActual("react-native");

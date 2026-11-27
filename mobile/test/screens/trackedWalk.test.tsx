@@ -14,7 +14,6 @@ import { biscuit, personaEnrollment, session } from "../fixtures";
 import { renderScreen } from "../render";
 
 jest.mock("../../src/platform", () => ({ isWeb: jest.fn() }));
-jest.mock("../../src/ui/DemoBanner", () => ({ DemoBanner: () => null }));
 jest.mock("../../src/ui/a11y", () => ({ announce: jest.fn() }));
 jest.mock("../../src/run/location", () => ({
   requestLocation: jest.fn(),

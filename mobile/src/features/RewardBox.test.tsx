@@ -11,7 +11,6 @@ jest.mock("../config", () => ({
   config: { apiUrl: "http://api.test", demoUrl: "https://demo.test", demoMode: true },
 }));
 jest.mock("../platform", () => ({ isWeb: jest.fn() }));
-jest.mock("../ui/DemoBanner", () => ({ DemoBanner: () => null }));
 jest.mock("../api/images", () => jest.requireActual("../api/images.web"));
 jest.mock("./share", () => ({ shareImage: jest.fn().mockResolvedValue("shared"), saveImage: jest.fn() }));
 

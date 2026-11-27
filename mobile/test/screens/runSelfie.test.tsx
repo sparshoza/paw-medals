@@ -8,7 +8,6 @@ import { session } from "../fixtures";
 import { renderScreen } from "../render";
 
 jest.mock("../../src/platform", () => ({ isWeb: jest.fn() }));
-jest.mock("../../src/ui/DemoBanner", () => ({ DemoBanner: () => null }));
 
 const live = { ...session, expiresAt: "2099-01-01T00:00:00Z" };
 const RUN = "55555555-5555-4555-8555-555555555555";
