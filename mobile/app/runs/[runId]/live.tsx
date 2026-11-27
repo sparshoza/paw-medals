@@ -3,6 +3,7 @@ import { BackHandler, StyleSheet, View } from "react-native";
 import { router, Stack, useLocalSearchParams, type Href } from "expo-router";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useDogs, useRuns } from "../../../src/api/queries";
+import { config } from "../../../src/config";
 import { KilometreStrip } from "../../../src/art/KilometreStrip";
 import { RouteTrace } from "../../../src/art/RouteTrace";
 import type { GeoPoint } from "../../../src/domain/geo";
@@ -234,7 +235,7 @@ function ReplayLive({ runId, state, header }: { runId: string; state: RunState; 
 
 function GpsLive({ runId, state, header }: { runId: string; state: RunState; header: string }) {
   const api = useApi();
-  const g = useGpsRun({ runId, state, api, demoMode: true });
+  const g = useGpsRun({ runId, state, api, demoMode: config.demoMode });
   const leaving = useRef(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);

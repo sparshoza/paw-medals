@@ -4,6 +4,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useLocalSearchParams } from "expo-router";
 import { Text } from "react-native";
 import LiveRun from "../../app/runs/[runId]/live";
+import { config } from "../../src/config";
 import { FINISH_GATE_M } from "../../src/run/gps";
 import { isWeb } from "../../src/platform";
 import { announce } from "../../src/ui/a11y";
@@ -37,6 +38,7 @@ function makeStore<T>(initial: T) {
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const mockReplay = jest.fn();
+const mockGps = jest.fn();
 const mockStop = jest.fn();
 const mockSkip = jest.fn();
 let mockReplayStore: ReturnType<typeof makeStore<Record<string, unknown>>>;
@@ -51,8 +53,9 @@ jest.mock("../../src/run/useReplayRun", () => ({
   },
 }));
 jest.mock("../../src/run/useGpsRun", () => ({
-  useGpsRun: () => {
+  useGpsRun: (opts: unknown) => {
     const React = require("react") as typeof import("react");
+    mockGps(opts);
     const v = React.useSyncExternalStore(mockGpsStore.subscribe, mockGpsStore.get);
     return { ...v, stop: mockStop };
   },
@@ -244,6 +247,18 @@ describe("replay", () => {
 });
 
 describe("gps", () => {
+  test.each([true, false])("the engine gets the build's demo mode (%s)", async (demoMode) => {
+    const before = config.demoMode;
+    config.demoMode = demoMode;
+    try {
+      await open("gps");
+      await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3");
+      expect(mockGps).toHaveBeenCalledWith(expect.objectContaining({ runId: RUN, demoMode }));
+    } finally {
+      config.demoMode = before;
+    }
+  });
+
   test("shows the keep-open line once, only End early before 5030 m, and its confirm copy", async () => {
     await open("gps");
     await screen.findByText("Biscuit, Dog 5K, Nov 27 to Dec 3");
