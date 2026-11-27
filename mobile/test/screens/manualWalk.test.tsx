@@ -1,11 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { Text, TextInput } from "react-native";
 import NewWalk from "../../app/walks/new";
 import { localToday } from "../../src/domain/units";
 import { fakeApi, problemResponse } from "../fakeApi";
 import { biscuit, personaEnrollment, pretzel, session } from "../fixtures";
 import { renderScreen } from "../render";
+import { ownerProp } from "../webProps";
 
 jest.mock("../../src/ui/a11y", () => ({ announce: jest.fn() }));
 jest.mock("@react-native-community/datetimepicker", () => {
@@ -120,6 +121,17 @@ describe("add a walk by hand", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Log the walk" }));
     expect(await screen.findByText("Enter how far the walk was, in miles.")).toBeTruthy();
     expect(posts(c)).toHaveLength(0);
+  });
+
+  test("an invalid distance focuses the field and the error is tied to it", async () => {
+    await open();
+    jest.mocked(TextInput.prototype.focus).mockClear();
+    await fireEvent.press(screen.getByRole("button", { name: "Log the walk" }));
+    const message = await screen.findByText("Enter how far the walk was, in miles.");
+    expect(TextInput.prototype.focus).toHaveBeenCalled();
+    const id = ownerProp(screen.getByLabelText("Distance in miles"), "aria-describedby");
+    expect(typeof id).toBe("string");
+    expect(ownerProp(message, "nativeID") ?? message.props.nativeID).toBe(id);
   });
 
   test("partial credit says how much counted and why", async () => {

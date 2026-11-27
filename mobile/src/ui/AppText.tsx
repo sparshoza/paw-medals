@@ -14,6 +14,8 @@ type Props = {
   numberOfLines?: number;
   testID?: string;
   accessibilityLabel?: string;
+  /** Becomes the DOM id on web, so a field can point at this text with aria-describedby. */
+  nativeID?: string;
 };
 
 const LEVEL: Partial<Record<TypeName, number>> = {
@@ -35,6 +37,7 @@ export function AppText({
   numberOfLines,
   testID,
   accessibilityLabel,
+  nativeID,
 }: Props) {
   const { surface } = useSurface();
   const color = colour ? palette[colour] : surfaceText(surface).primary;
@@ -42,6 +45,7 @@ export function AppText({
   return (
     <Text
       testID={testID}
+      nativeID={nativeID}
       accessibilityRole={role === "heading" ? "header" : undefined}
       aria-level={role === "heading" ? (level ?? LEVEL[variant] ?? 2) : undefined}
       accessibilityLabel={accessibilityLabel}

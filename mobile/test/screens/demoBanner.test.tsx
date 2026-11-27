@@ -39,6 +39,28 @@ describe("demo banner (web shell, real expo-router Link)", () => {
   });
 });
 
+describe("web document title", () => {
+  const g = globalThis as { document?: unknown };
+  let saved: unknown;
+  beforeEach(() => {
+    saved = g.document;
+    g.document = { title: "", querySelectorAll: () => [] };
+  });
+  afterEach(() => {
+    g.document = saved;
+  });
+
+  test("names the screen and follows navigation", async () => {
+    const r = await renderScreen(routes, { initialUrl: "/home", session: live });
+    await screen.findByText("Home page");
+    const doc = g.document as { title: string };
+    await waitFor(() => expect(doc.title).toBe("Home, Paw Medals"));
+    await fireEvent.press(screen.getByRole("link", { name: "About" }));
+    await waitFor(() => expect(r.getPathname()).toBe("/about"));
+    await waitFor(() => expect(doc.title).toBe("About this demo, Paw Medals"));
+  });
+});
+
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);

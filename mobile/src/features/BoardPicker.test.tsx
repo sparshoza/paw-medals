@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import type { Board } from "../domain/race";
 import { BoardPicker } from "./BoardPicker";
+import { ownerProp } from "../../test/webProps";
 
 const BOARDS: Board[] = ["medium", "overall", "toy", "senior"];
 
@@ -26,6 +27,8 @@ describe("BoardPicker keyboard", () => {
     await render(<Harness onChange={jest.fn()} />);
     const stops = screen.getAllByRole("tab").map((t) => t.props.tabIndex);
     expect(stops).toEqual([0, -1, -1, -1]);
+    // react-native-web 0.21 ignores accessibilityState: aria-selected is what reaches the DOM.
+    expect(screen.getAllByRole("tab").map((t) => ownerProp(t, "aria-selected"))).toEqual([true, false, false, false]);
   });
 
   test("ArrowRight and ArrowLeft move the selection and the tab stop", async () => {

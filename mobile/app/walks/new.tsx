@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { useDogs, useEnrollments } from "../../src/api/queries";
@@ -8,7 +8,7 @@ import { useLogWalk } from "../../src/features/useLogWalk";
 import { localToday, milesToMetres } from "../../src/domain/units";
 import { AppText } from "../../src/ui/AppText";
 import { Button } from "../../src/ui/Button";
-import { DateField, NumberField } from "../../src/ui/fields";
+import { DateField, NumberField, type FocusHandle, type InputHandle } from "../../src/ui/fields";
 import { InlineNotice } from "../../src/ui/InlineNotice";
 import { PlaceholderBlock } from "../../src/ui/PlaceholderBlock";
 import { QueryState } from "../../src/ui/QueryState";
@@ -44,6 +44,8 @@ function Form() {
   const [miles, setMiles] = useState("");
   const [date, setDate] = useState(today);
   const [submitted, setSubmitted] = useState(false);
+  const milesRef = useRef<InputHandle>(null);
+  const dateRef = useRef<FocusHandle>(null);
 
   const dog = dogs.data?.find((d) => d.id === pickedDogId) ?? active;
   const { post, pending, error, logged } = useLogWalk(dog?.id);
@@ -64,8 +66,12 @@ function Form() {
 
   function submit() {
     setSubmitted(true);
-    if (!dog || tooLong || metres < 1) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || date < oldest) return;
+    const badMiles = tooLong || metres < 1;
+    const badDate = !/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || date < oldest;
+    // The first invalid field takes focus so the error next to it is read first.
+    if (badMiles) milesRef.current?.focus();
+    else if (badDate) dateRef.current?.focus();
+    if (!dog || badMiles || badDate) return;
     void post(metres, date, "manual");
   }
 
@@ -101,9 +107,24 @@ function Form() {
       ) : (
         <AppText variant="bodyStrong">{`Walk for ${dog.name}`}</AppText>
       )}
-      <NumberField label="Distance in miles" value={miles} onChange={setMiles} error={milesError} unit="miles" />
+      <NumberField
+        label="Distance in miles"
+        value={miles}
+        onChange={setMiles}
+        error={milesError}
+        unit="miles"
+        inputRef={milesRef}
+      />
       {metres > LOOK_OVER_M && !tooLong ? <InlineNotice kind="info">{LOOKED_AT_LINE}</InlineNotice> : null}
-      <DateField label="Date" value={date} onChange={setDate} min={oldest} max={today} error={dateError} />
+      <DateField
+        label="Date"
+        value={date}
+        onChange={setDate}
+        min={oldest}
+        max={today}
+        error={dateError}
+        focusRef={dateRef}
+      />
       <AppText variant="small" colour="inkMuted">
         Up to 10 miles count per day.
       </AppText>

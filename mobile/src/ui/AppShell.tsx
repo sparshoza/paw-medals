@@ -7,7 +7,7 @@ import { useSession } from "../session/session";
 import { announce } from "./a11y";
 import { DemoBanner } from "./DemoBanner";
 import { focusHeadingSoon } from "./routeFocus";
-import { routeTitle } from "./routeTitles";
+import { ROUTE_TITLES, routeTitle } from "./routeTitles";
 import { colour } from "./tokens";
 import { WebFrame } from "./WebFrame";
 
@@ -22,6 +22,14 @@ export function hiddenWhenBlocked(blocked: boolean, web: boolean): Record<string
 /** Moves focus to the h1 on web and announces the title on native whenever the route changes. */
 function useRouteAnnouncement(pathname: string) {
   const last = useRef(pathname);
+  // Web: the tab title names the screen too (WCAG 2.4.2), from the same route titles.
+  useEffect(() => {
+    if (!isWeb()) return;
+    const doc = (globalThis as { document?: { title: string } }).document;
+    if (!doc) return;
+    const title = routeTitle(pathname);
+    doc.title = !title || title === ROUTE_TITLES["/"] ? ROUTE_TITLES["/"] : `${title}, ${ROUTE_TITLES["/"]}`;
+  }, [pathname]);
   useEffect(() => {
     if (last.current === pathname) return;
     last.current = pathname;

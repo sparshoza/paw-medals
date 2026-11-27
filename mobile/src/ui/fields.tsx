@@ -1,4 +1,4 @@
-import { createElement, useState, type ComponentRef, type ReactNode, type Ref } from "react";
+import { createElement, useId, useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { isWeb } from "../platform";
@@ -16,7 +16,18 @@ type Common = {
   helper?: string;
 };
 
-export function FieldFrame({ label, error, helper, children }: Common & { children: ReactNode }) {
+/** A DOM-safe id for the field's error text, so the input can name it in aria-describedby. */
+export function useErrorId(): string {
+  return `field-error-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+}
+
+export function FieldFrame({
+  label,
+  error,
+  helper,
+  errorId,
+  children,
+}: Common & { errorId?: string; children: ReactNode }) {
   const { surface } = useSurface();
   return (
     <View style={styles.frame}>
@@ -31,7 +42,7 @@ export function FieldFrame({ label, error, helper, children }: Common & { childr
         <View style={styles.error} accessibilityLiveRegion="polite">
           <Alert size={20} colour={colour.coral} />
           <View style={styles.errorText}>
-            <AppText variant="small" colour="navy">
+            <AppText variant="small" colour="navy" {...(errorId ? { nativeID: errorId } : {})}>
               {error}
             </AppText>
           </View>
@@ -41,11 +52,21 @@ export function FieldFrame({ label, error, helper, children }: Common & { childr
   );
 }
 
+/** The 3 px focus ring with a 2 px offset (web), the same ring the buttons and radios use. */
+const FOCUS_RING = {
+  outlineStyle: "solid",
+  outlineWidth: size.focusRing,
+  outlineOffset: size.focusOffset,
+  outlineColor: colour.cobalt,
+} as const;
+
 function inputStyle(focused: boolean, error: boolean) {
   return [
     styles.input,
     { borderColor: error ? colour.coral : focused ? colour.cobalt : colour.outline },
     (focused || error) && { borderWidth: 2 },
+    // Without this the browser draws its own 1 px outline.
+    isWeb() && (focused ? FOCUS_RING : { outlineWidth: 0 }),
   ];
 }
 
@@ -73,13 +94,15 @@ export function TextField({
   autoCapitalize = "words",
 }: TextProps) {
   const [focused, setFocused] = useState(false);
+  const errorId = useErrorId();
   return (
-    <FieldFrame label={label} error={error} helper={helper}>
+    <FieldFrame label={label} error={error} helper={helper} errorId={errorId}>
       <TextInput
         ref={inputRef}
         accessibilityLabel={label}
         accessibilityHint={error ?? helper}
         aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
         value={value}
         onChangeText={onChange}
         maxLength={maxLength}
@@ -110,14 +133,16 @@ type NumberProps = Common & {
 /** Decimal keypad. The value stays a string so a half-typed "12." is not rewritten. */
 export function NumberField({ label, value, onChange, error, helper, inputRef, unit }: NumberProps) {
   const [focused, setFocused] = useState(false);
+  const errorId = useErrorId();
   return (
-    <FieldFrame label={label} error={error} helper={helper}>
+    <FieldFrame label={label} error={error} helper={helper} errorId={errorId}>
       <View style={styles.numberRow}>
         <TextInput
           ref={inputRef}
           accessibilityLabel={label}
           accessibilityHint={error ?? helper}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           value={value}
           onChangeText={onChange}
           keyboardType="decimal-pad"
@@ -166,10 +191,11 @@ function toLocalDate(ymd: string): Date {
 export function DateField({ label, value, onChange, error, helper, min, max, focusRef }: DateProps) {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
+  const errorId = useErrorId();
 
   if (isWeb()) {
     return (
-      <FieldFrame label={label} error={error} helper={helper}>
+      <FieldFrame label={label} error={error} helper={helper} errorId={errorId}>
         {createElement("input", {
           ref: focusRef,
           type: "date",
@@ -178,6 +204,7 @@ export function DateField({ label, value, onChange, error, helper, min, max, foc
           max,
           "aria-label": label,
           "aria-invalid": error ? true : undefined,
+          "aria-describedby": error ? errorId : undefined,
           autoComplete: "off",
           onChange: (e: { target: { value: string } }) => onChange(e.target.value),
           onFocus: () => setFocused(true),
@@ -195,6 +222,7 @@ export function DateField({ label, value, onChange, error, helper, min, max, foc
             color: colour.navy,
             backgroundColor: colour.white,
             boxSizing: "border-box",
+            ...(focused ? FOCUS_RING : { outlineWidth: 0 }),
           },
         })}
       </FieldFrame>
@@ -247,7 +275,8 @@ const styles = StyleSheet.create({
     color: colour.navy,
   },
   numberRow: { flexDirection: "row", alignItems: "center", gap: space.s12 },
-  grow: { flex: 1 },
+  // minWidth 0 lets a web input shrink below its intrinsic size, so the unit stays on screen at 320.
+  grow: { flex: 1, minWidth: 0 },
   dateButton: { justifyContent: "center" },
   error: { flexDirection: "row", gap: space.s8, alignItems: "flex-start" },
   errorText: { flex: 1 },

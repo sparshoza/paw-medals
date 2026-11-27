@@ -10,6 +10,7 @@ import { useDogs } from "../../src/api/queries";
 import { fakeApi, problemResponse } from "../fakeApi";
 import { session } from "../fixtures";
 import { renderScreen } from "../render";
+import { ownerProp } from "../webProps";
 
 const live = { ...session, expiresAt: "2099-01-01T00:00:00Z" };
 const base = {
@@ -39,12 +40,27 @@ describe("app shell", () => {
     expect(r.getPathname()).toBe("/race");
   });
 
+  test("a reload with a stored session sends its very first requests with the token", async () => {
+    await AsyncStorage.setItem("session", JSON.stringify(live));
+    function Probing() {
+      const dogs = useDogs();
+      return <Text>{dogs.isSuccess ? "dogs loaded" : "loading"}</Text>;
+    }
+    const api = fakeApi({ "GET /api/v1/dogs": () => [] });
+    await renderScreen({ ...base, "(tabs)/home": Probing }, { initialUrl: "/home", api });
+    await screen.findByText("dogs loaded");
+    const dogCalls = api.calls.filter((c) => c.path === "/api/v1/dogs");
+    expect(dogCalls.length).toBeGreaterThan(0);
+    expect(dogCalls.map((c) => c.headers["authorization"])).toEqual(dogCalls.map(() => `Bearer ${live.token}`));
+  });
+
   test("with a session it shows the Home, Race and Dog tabs", async () => {
     await renderScreen(base, { initialUrl: "/home", session: live });
     const tabs = await screen.findAllByRole("tab");
     expect(tabs.map((t) => t.props.accessibilityLabel ?? "")).toEqual(["Home", "Race", "Dog"]);
     expect(tabs[0]?.props.accessibilityState).toMatchObject({ selected: true });
     expect(tabs[1]?.props.accessibilityState).toMatchObject({ selected: false });
+    expect(tabs.map((t) => ownerProp(t, "aria-selected"))).toEqual([true, false, false]);
   });
 
   test("a 401 session-expired lands on the landing with the ended line", async () => {

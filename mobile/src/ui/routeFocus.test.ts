@@ -2,18 +2,43 @@ import { hiddenWhenBlocked } from "./AppShell";
 import { focusHeading, focusHeadingSoon } from "./routeFocus";
 import { routeTitle } from "./routeTitles";
 
+type FakeHeading = { setAttribute: jest.Mock; focus: jest.Mock; getClientRects(): { length: number } };
+const heading = (visible = true): FakeHeading => ({
+  setAttribute: jest.fn(),
+  focus: jest.fn(),
+  getClientRects: () => ({ length: visible ? 1 : 0 }),
+});
+const docOf = (...h1s: FakeHeading[]) => ({ querySelectorAll: jest.fn(() => h1s) });
+
 describe("focusHeading", () => {
   test("gives the h1 a tabindex and focuses it", () => {
-    const h1 = { setAttribute: jest.fn(), focus: jest.fn() };
-    const doc = { querySelector: jest.fn(() => h1) };
+    const h1 = heading();
+    const doc = docOf(h1);
     expect(focusHeading(doc)).toBe(true);
-    expect(doc.querySelector).toHaveBeenCalledWith("h1");
+    expect(doc.querySelectorAll).toHaveBeenCalledWith("h1");
     expect(h1.setAttribute).toHaveBeenCalledWith("tabindex", "-1");
     expect(h1.focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 
-  test("is a no-op without a heading or a document", () => {
-    expect(focusHeading({ querySelector: () => null })).toBe(false);
+  test("skips the h1 of a screen that is still mounted but hidden", () => {
+    const hiddenTab = heading(false);
+    const shown = heading(true);
+    expect(focusHeading(docOf(hiddenTab, shown))).toBe(true);
+    expect(hiddenTab.focus).not.toHaveBeenCalled();
+    expect(shown.focus).toHaveBeenCalledTimes(1);
+  });
+
+  test("a pushed screen's heading wins over the still-rendered screen under it", () => {
+    const under = heading(true);
+    const top = heading(true);
+    focusHeading(docOf(under, top));
+    expect(top.focus).toHaveBeenCalledTimes(1);
+    expect(under.focus).not.toHaveBeenCalled();
+  });
+
+  test("is a no-op without a visible heading or a document", () => {
+    expect(focusHeading(docOf())).toBe(false);
+    expect(focusHeading(docOf(heading(false)))).toBe(false);
     expect(focusHeading(undefined)).toBe(false);
   });
 });
@@ -35,25 +60,37 @@ describe("routeTitle", () => {
 
 describe("focusHeadingSoon", () => {
   test("focuses at once when the heading is there", () => {
-    const h1 = { setAttribute: jest.fn(), focus: jest.fn() };
+    const h1 = heading();
     const raf = jest.fn();
-    focusHeadingSoon({ querySelector: () => h1 }, raf);
+    focusHeadingSoon(docOf(h1), raf);
     expect(h1.focus).toHaveBeenCalledTimes(1);
     expect(raf).not.toHaveBeenCalled();
   });
 
-  test("retries on the next frame when the heading has not painted", () => {
-    const h1 = { setAttribute: jest.fn(), focus: jest.fn() };
-    let present = false;
-    const doc = { querySelector: () => (present ? h1 : null) };
-    let frame: (() => void) | undefined;
-    focusHeadingSoon(doc, (cb) => {
-      frame = cb;
-    });
+  test("keeps retrying for a few frames until the new screen paints its heading", () => {
+    const h1 = heading(false);
+    let visible = false;
+    h1.getClientRects = () => ({ length: visible ? 1 : 0 });
+    const frames: (() => void)[] = [];
+    focusHeadingSoon(docOf(h1), (cb) => frames.push(cb));
+    frames.shift()?.();
+    frames.shift()?.();
     expect(h1.focus).not.toHaveBeenCalled();
-    present = true;
-    frame?.();
+    visible = true;
+    frames.shift()?.();
     expect(h1.focus).toHaveBeenCalledTimes(1);
+    expect(frames).toHaveLength(0);
+  });
+
+  test("gives up after the frame budget", () => {
+    const frames: (() => void)[] = [];
+    focusHeadingSoon(docOf(heading(false)), (cb) => frames.push(cb));
+    let n = 0;
+    while (frames.length > 0 && n < 100) {
+      frames.shift()?.();
+      n += 1;
+    }
+    expect(n).toBeLessThanOrEqual(30);
   });
 });
 

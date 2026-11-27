@@ -36,6 +36,7 @@ function TabItem({
         accessibilityRole="tab"
         accessibilityLabel={label}
         accessibilityState={{ selected }}
+        aria-selected={selected}
         onPress={onPress}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}

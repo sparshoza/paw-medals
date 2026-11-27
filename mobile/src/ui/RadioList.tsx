@@ -75,6 +75,7 @@ export function RadioList<T extends string>({ options, value, onChange, label, g
                 .filter(Boolean)
                 .join(". ")}
               accessibilityState={{ checked: selected, disabled: option.disabled === true }}
+              aria-checked={selected}
               disabled={option.disabled}
               onPress={() => {
                 if (!option.disabled) onChange(option.value);

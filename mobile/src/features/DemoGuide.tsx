@@ -19,6 +19,7 @@ function Item({ done, text }: { done: boolean; text: string }) {
       accessible
       accessibilityRole="checkbox"
       accessibilityState={{ checked: done }}
+      aria-checked={done}
       accessibilityLabel={text}
       style={styles.row}
     >

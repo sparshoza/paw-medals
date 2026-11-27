@@ -54,11 +54,16 @@ export function BoardPicker({ boards, value, onChange }: Props) {
             accessibilityRole="tab"
             accessibilityLabel={boardName(board)}
             accessibilityState={{ selected }}
+            aria-selected={selected}
             onPress={() => onChange(board)}
             onLayout={(e) => {
               offsets.current[board] = { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width };
             }}
-            onFocus={() => setFocused(index)}
+            onFocus={(e) => {
+              // Ring for keyboard focus only: a pointer press focuses the tab too.
+              const target = e.target as unknown as { matches?: (s: string) => boolean };
+              if (target.matches?.(":focus-visible") ?? true) setFocused(index);
+            }}
             onBlur={() => setFocused((i) => (i === index ? null : i))}
             tabIndex={index === selectedIndex ? 0 : -1}
             {...{

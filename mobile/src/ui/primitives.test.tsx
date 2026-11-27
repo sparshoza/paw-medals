@@ -5,6 +5,7 @@ import { Screen } from "./Screen";
 import { Button } from "./Button";
 import { ColourCard, useCardText } from "./ColourCard";
 import { RadioList } from "./RadioList";
+import { ownerProp } from "../../test/webProps";
 import { Sheet } from "./Sheet";
 import { StatusChip } from "./StatusChip";
 import { colour } from "./tokens";
@@ -95,6 +96,8 @@ describe("RadioList", () => {
     expect(radios).toHaveLength(2);
     expect(radios[0]!.props.accessibilityState).toEqual(expect.objectContaining({ checked: true }));
     expect(radios[1]!.props.accessibilityState).toEqual(expect.objectContaining({ checked: false }));
+    // react-native-web 0.21 ignores accessibilityState: the web state needs the aria prop.
+    expect(radios.map((r) => ownerProp(r, "aria-checked"))).toEqual([true, false]);
     expect(screen.getByText("Not yet")).toBeTruthy();
     await fireEvent.press(radios[1]!);
     expect(onChange).not.toHaveBeenCalled();

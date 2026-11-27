@@ -75,6 +75,9 @@ export function SessionProvider({
       }
       const dog = next ? await getJSON<string>("activeDog") : null;
       if (cancelled) return;
+      // Child queries run their effects before this provider's sync effect, so the token must be
+      // in place before they are enabled or the first requests of a reload go out without it.
+      tokenRef.current = next?.token ?? null;
       setSession(next);
       setActiveDog(dog);
       setReady(true);

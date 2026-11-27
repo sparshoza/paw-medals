@@ -4,7 +4,7 @@ import breeds from "../data/breeds.json";
 import { AppText } from "./AppText";
 import { Check } from "./icons";
 import { Sheet } from "./Sheet";
-import { FieldFrame, TextField, type FocusHandle } from "./fields";
+import { FieldFrame, TextField, useErrorId, type FocusHandle } from "./fields";
 import { colour, radius, size, space } from "./tokens";
 
 const MIXED = "Mixed breed";
@@ -24,13 +24,15 @@ export function BreedPicker({ value, onChange, error, focusRef }: Props) {
   const [query, setQuery] = useState("");
   const results = filterBreeds(query);
 
+  const errorId = useErrorId();
+
   function close() {
     setOpen(false);
     setQuery("");
   }
 
   return (
-    <FieldFrame label="Breed" error={error}>
+    <FieldFrame label="Breed" error={error} errorId={errorId}>
       <Pressable
         ref={focusRef}
         accessibilityRole="button"
@@ -38,6 +40,7 @@ export function BreedPicker({ value, onChange, error, focusRef }: Props) {
         accessibilityValue={{ text: value ?? "Not chosen" }}
         accessibilityHint={error}
         aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
         onPress={() => setOpen(true)}
         style={[
           styles.button,
@@ -68,6 +71,7 @@ export function BreedPicker({ value, onChange, error, focusRef }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={b}
                 accessibilityState={{ selected: b === value }}
+                aria-selected={b === value}
                 onPress={() => {
                   onChange(b);
                   close();
