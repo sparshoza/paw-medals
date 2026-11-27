@@ -19,6 +19,14 @@ class Settings(BaseSettings):
     client_ip_header: str | None = None
 
 
+class CorsSettings(BaseSettings):
+    """Kept apart from Settings so importing the app never needs database or JWT env."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
+
+    cors_origins: list[str] = []
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()  # type: ignore[call-arg]
