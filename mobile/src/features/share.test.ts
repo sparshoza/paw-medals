@@ -20,11 +20,15 @@ function setGlobal(name: string, value: unknown) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 
+// download() frees its object URL on a 10 s timer: fake timers keep that timer out of the worker.
 beforeEach(() => {
+  jest.useFakeTimers();
   URL.createObjectURL = jest.fn(() => "blob:x");
   URL.revokeObjectURL = jest.fn();
 });
 afterEach(() => {
+  jest.clearAllTimers();
+  jest.useRealTimers();
   global.fetch = realFetch;
   URL.createObjectURL = realCreate;
   URL.revokeObjectURL = realRevoke;
@@ -104,15 +108,10 @@ test("a 401 surfaces as a typed error with the token it was sent with", async ()
 });
 
 test("the download frees its object URL after the click, not before", async () => {
-  jest.useFakeTimers();
-  try {
-    global.fetch = fakeApi({ [ROUTE]: png }).fetch;
-    fakeDocument();
-    await saveImage(PATH, "save.png", "tok");
-    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
-    jest.runAllTimers();
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
-  } finally {
-    jest.useRealTimers();
-  }
+  global.fetch = fakeApi({ [ROUTE]: png }).fetch;
+  fakeDocument();
+  await saveImage(PATH, "save.png", "tok");
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  jest.runAllTimers();
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
 });
