@@ -4,6 +4,8 @@ import { Text } from "react-native";
 import Index from "../../app/index";
 import About from "../../app/about";
 import { config } from "../../src/config";
+import { useDogs } from "../../src/api/queries";
+import { ROUTE_TITLES } from "../../src/ui/routeTitles";
 import { fakeApi, problemResponse } from "../fakeApi";
 import { biscuit, session } from "../fixtures";
 import { renderScreen } from "../render";
@@ -145,14 +147,40 @@ describe("landing", () => {
     expect(a.calls).toHaveLength(0);
   });
 
-  test("an empty portfolio url hides the portfolio link, a set one shows it", async () => {
+  test("an empty portfolio url hides the portfolio link", async () => {
     config.portfolioUrl = "";
-    const first = await renderScreen(routes, { initialUrl: "/", session: null, api: api() });
+    await renderScreen(routes, { initialUrl: "/", session: null, api: api() });
     await screen.findByRole("link", { name: "Code on GitHub" });
     expect(screen.queryByRole("link", { name: "Sparsh Oza's portfolio" })).toBeNull();
-    first.unmount();
+  });
+
+  test("a set portfolio url shows the portfolio link", async () => {
     config.portfolioUrl = "https://example.test/";
     await renderScreen(routes, { initialUrl: "/", session: null, api: api() });
     expect(await screen.findByRole("link", { name: "Sparsh Oza's portfolio" })).toBeTruthy();
+  });
+
+  test("on a phone the note comes before the what you can try list, under the hero", async () => {
+    await renderScreen(routes, { initialUrl: "/", session: null, api: api() });
+    await screen.findByText(NOTE);
+    const tree = JSON.stringify(screen.toJSON());
+    expect(tree.indexOf(NOTE)).toBeGreaterThan(tree.indexOf("Start the demo with Biscuit"));
+    expect(tree.indexOf(NOTE)).toBeLessThan(tree.indexOf("What you can try"));
+  });
+
+  test("the h1 matches the route title", async () => {
+    await renderScreen(routes, { initialUrl: "/", session: null, api: api() });
+    expect(await screen.findByRole("header", { name: ROUTE_TITLES["/"] })).toBeTruthy();
+  });
+
+  test("the session-ended line stays visible after a 401", async () => {
+    function Probing() {
+      const dogs = useDogs();
+      return <Text>{dogs.isError ? "failed" : "loading"}</Text>;
+    }
+    const live = { ...session, expiresAt: "2099-01-01T00:00:00Z" };
+    const a = api({ "GET /api/v1/dogs": () => problemResponse(401, "session-expired") });
+    await renderScreen({ ...routes, home: Probing }, { initialUrl: "/home", session: live, api: a });
+    expect(await screen.findByText("Your demo session ended. Start a fresh one.")).toBeTruthy();
   });
 });

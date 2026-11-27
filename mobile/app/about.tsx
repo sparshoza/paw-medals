@@ -66,7 +66,7 @@ export default function About() {
       </Section>
       <Section title="What it does not prove">
         {
-          "Run timing comes from the phone's GPS timestamps, so the server trusts the clock it is given. The live-camera guarantee exists in the native app only. The web demo attaches invented photos."
+          "Run times come from the phone's GPS timestamps and are not cross-checked against the server clock. The live-camera guarantee exists in the native app only. The web demo replays recorded synthetic tracks and attaches invented photos."
         }
       </Section>
       <View style={styles.section}>
