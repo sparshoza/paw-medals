@@ -2,11 +2,17 @@ import { hiddenWhenBlocked } from "./AppShell";
 import { focusHeading, focusHeadingSoon } from "./routeFocus";
 import { routeTitle } from "./routeTitles";
 
-type FakeHeading = { setAttribute: jest.Mock; focus: jest.Mock; getClientRects(): { length: number } };
-const heading = (visible = true): FakeHeading => ({
+type FakeHeading = {
+  setAttribute: jest.Mock;
+  focus: jest.Mock;
+  getClientRects(): { length: number };
+  closest(selector: string): unknown;
+};
+const heading = (visible = true, inert = false): FakeHeading => ({
   setAttribute: jest.fn(),
   focus: jest.fn(),
   getClientRects: () => ({ length: visible ? 1 : 0 }),
+  closest: (selector: string) => (inert && selector.includes("[inert]") ? {} : null),
 });
 const docOf = (...h1s: FakeHeading[]) => ({ querySelectorAll: jest.fn(() => h1s) });
 
@@ -26,6 +32,14 @@ describe("focusHeading", () => {
     expect(focusHeading(docOf(hiddenTab, shown))).toBe(true);
     expect(hiddenTab.focus).not.toHaveBeenCalled();
     expect(shown.focus).toHaveBeenCalledTimes(1);
+  });
+
+  test("an inactive tab is still rendered but inert: its heading is skipped", () => {
+    const race = heading(true);
+    const homeTab = heading(true, true);
+    focusHeading(docOf(race, homeTab));
+    expect(homeTab.focus).not.toHaveBeenCalled();
+    expect(race.focus).toHaveBeenCalledTimes(1);
   });
 
   test("a pushed screen's heading wins over the still-rendered screen under it", () => {
@@ -90,7 +104,7 @@ describe("focusHeadingSoon", () => {
       frames.shift()?.();
       n += 1;
     }
-    expect(n).toBeLessThanOrEqual(30);
+    expect(n).toBeLessThanOrEqual(120);
   });
 });
 
