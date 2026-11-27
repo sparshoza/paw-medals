@@ -58,7 +58,8 @@ function leaderboardHref(slug: string): Href {
 
 function Reasons({ flags }: { flags: string[] }) {
   const shown = flags.filter((f) => !MARKERS.has(f));
-  const lines = shown.length > 0 ? shown.map(flagCopy) : [flagCopy("")];
+  // Flags the app has no copy for share one line; show it once.
+  const lines = [...new Set(shown.length > 0 ? shown.map(flagCopy) : [flagCopy("")])];
   return (
     <View style={styles.block}>
       <AppText variant="h3" role="heading" level={2}>

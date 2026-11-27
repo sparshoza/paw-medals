@@ -218,6 +218,18 @@ test("held: reason, next steps, review desk, no rank, no reward, one announcemen
   expect(await screen.findByText("Desk page")).toBeTruthy();
 });
 
+test("held: two flags with the same reason line show it once, with no duplicate key warning", async () => {
+  const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await open(apiWith(flaggedRun(["new-check-a", "new-check-b"]), {}, biscuit, "flagged"));
+    expect(await screen.findByRole("header", { name: "Held for review" })).toBeTruthy();
+    expect(screen.getAllByText("This run needs a closer look.")).toHaveLength(1);
+    expect(errors.mock.calls.filter((c) => /same key/i.test(String(c[0])))).toEqual([]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
 test("rejected: not counted with only the leaderboard action", async () => {
   await open(apiWith(flaggedRun(["teleport", "rejected"]), {}, biscuit, "flagged"));
   expect(await screen.findByRole("header", { name: "Not counted" })).toBeTruthy();
