@@ -27,6 +27,7 @@ jobs:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/paw_medals_test
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/paw_medals_test
       JWT_SECRET: ci-jwt-secret
+      CLIENT_HASH_SALT: ci-client-hash-salt
       STORAGE_BACKEND: memory
       R2_BUCKET: paw-medals
     steps:

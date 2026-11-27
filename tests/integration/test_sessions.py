@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -17,10 +18,12 @@ from paw_medals.sandbox.auth import (
     count_write,
     current_sandbox,
     get_now,
+    issue_token,
 )
 from paw_medals.sandbox.service import (
     MAX_SESSIONS_PER_CLIENT_PER_HOUR,
     PERSONA_CHALLENGE_SLUG,
+    PERSONA_WALKS,
     purge_expired,
 )
 from paw_medals.settings import Settings, get_settings
@@ -42,7 +45,15 @@ def clock() -> Clock:
 
 
 @pytest.fixture
-def client(db: Session, clock: Clock) -> Iterator[TestClient]:
+def settings() -> Settings:
+    return Settings(
+        database_url="postgresql://unused", jwt_secret="test-secret-test-secret-test-secret-1234",
+        storage_backend="memory", r2_bucket="b", client_hash_salt="salt",
+    )  # fmt: skip
+
+
+@pytest.fixture
+def client(db: Session, clock: Clock, settings: Settings) -> Iterator[TestClient]:
     app: FastAPI = create_app()
 
     @app.post("/api/v1/_t/dogs", status_code=201)
@@ -66,10 +77,6 @@ def client(db: Session, clock: Clock) -> Iterator[TestClient]:
         rows = session.scalars(select(Dog.name).where(Dog.sandbox_id == sandbox.id))
         return list(rows)
 
-    settings = Settings(
-        database_url="postgresql://unused", jwt_secret="test-secret-test-secret-test-secret-1234",
-        storage_backend="memory", r2_bucket="b", client_hash_salt="salt",
-    )  # fmt: skip
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_now] = lambda: clock()
@@ -180,6 +187,38 @@ def test_session_rate_limit_per_client(client: TestClient, clock: Clock) -> None
     assert client.post("/api/v1/sessions").status_code == 201
 
 
+def test_wrong_secret_token_is_invalid(client: TestClient) -> None:
+    forged = issue_token(uuid.uuid4(), datetime.now(UTC) + timedelta(hours=1), "x" * 40)
+
+    response = client.get("/api/v1/_t/dogs", headers={"Authorization": f"Bearer {forged}"})
+
+    assert response.status_code == 401
+    assert response.json()["type"] == "invalid-token"
+
+
+def test_rate_limit_uses_configured_ip_header(client: TestClient, settings: Settings) -> None:
+    settings.client_ip_header = "x-forwarded-for"
+    first = {"X-Forwarded-For": "1.1.1.1, 10.0.0.1"}
+    for _ in range(MAX_SESSIONS_PER_CLIENT_PER_HOUR):
+        assert client.post("/api/v1/sessions", headers=first).status_code == 201
+
+    assert client.post("/api/v1/sessions", headers=first).status_code == 429
+    # a different first hop is a different client, even through the same proxy
+    other = {"X-Forwarded-For": "2.2.2.2, 10.0.0.1"}
+    assert client.post("/api/v1/sessions", headers=other).status_code == 201
+    # header absent: falls back to the socket peer
+    assert client.post("/api/v1/sessions").status_code == 201
+
+
+def test_ip_header_ignored_when_not_configured(client: TestClient) -> None:
+    for i in range(MAX_SESSIONS_PER_CLIENT_PER_HOUR):
+        headers = {"X-Forwarded-For": f"3.3.3.{i}"}
+        assert client.post("/api/v1/sessions", headers=headers).status_code == 201
+
+    headers = {"X-Forwarded-For": "4.4.4.4"}
+    assert client.post("/api/v1/sessions", headers=headers).status_code == 429
+
+
 def test_sandboxes_are_isolated(client: TestClient) -> None:
     a, b = _login(client), _login(client)
 
@@ -203,11 +242,5 @@ def test_purge_expired_removes_rows(client: TestClient, db: Session, clock: Cloc
     assert db.get(Dog, old["persona_dog_id"]) is None
     assert db.get(Dog, fresh["persona_dog_id"]) is not None
     assert db.scalar(select(func.count()).select_from(Enrollment)) == 1
-    assert db.scalar(
-        select(func.count()).select_from(Walk).where(Walk.sandbox_id.is_not(None))
-    ) == (
-        db.scalar(
-            select(func.count()).select_from(Walk).where(Walk.dog_id == fresh["persona_dog_id"])
-        )
-    )
+    assert db.scalar(select(func.count()).select_from(Walk)) == len(PERSONA_WALKS)
     assert db.get(Dog, persona.id) is not None

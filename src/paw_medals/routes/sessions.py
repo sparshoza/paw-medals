@@ -20,6 +20,15 @@ class SessionOut(BaseModel):
     persona_dog_id: str | None
 
 
+def client_ip(request: Request, settings: Settings) -> str:
+    """The configured proxy header (first hop for a list) if present, else the socket peer."""
+    if settings.client_ip_header:
+        value = request.headers.get(settings.client_ip_header, "").split(",")[0].strip()
+        if value:
+            return value
+    return request.client.host if request.client else "unknown"
+
+
 @router.post("/sessions", status_code=201)
 def post_session(
     request: Request,
@@ -27,7 +36,7 @@ def post_session(
     settings: Settings = Depends(get_settings),
     now: datetime = Depends(get_now),
 ) -> SessionOut:
-    ip = request.client.host if request.client else "unknown"
+    ip = client_ip(request, settings)
     created = create_session(
         db,
         now=now,

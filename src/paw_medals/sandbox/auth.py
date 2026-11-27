@@ -56,7 +56,7 @@ def current_sandbox(
         )
         sandbox_id = uuid.UUID(claims["sbx"])
         exp = datetime.fromtimestamp(claims["exp"], UTC)
-    except (jwt.PyJWTError, ValueError, TypeError):
+    except (jwt.PyJWTError, ValueError, TypeError, AttributeError, OverflowError):
         raise _invalid() from None
     if exp <= now:
         raise _expired()

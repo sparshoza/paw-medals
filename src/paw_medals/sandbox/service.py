@@ -97,5 +97,5 @@ def create_session(db: Session, *, now: datetime, ttl_hours: int, client_hash: s
 
 def purge_expired(db: Session, now: datetime) -> int:
     """Bulk delete; the database cascades remove every row the sandbox owns."""
-    result = db.execute(delete(Sandbox).where(Sandbox.expires_at < now))
+    result = db.execute(delete(Sandbox).where(Sandbox.expires_at <= now))
     return int(result.rowcount)  # type: ignore[attr-defined]
