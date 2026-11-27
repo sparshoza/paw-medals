@@ -36,7 +36,7 @@ const KEEP_OPEN =
   "Keep Paw Medals open during the walk. Tracking stops while the phone sleeps or another app is in front, and that part of the walk is not counted.";
 const REPLAY_LINE = "Replaying a recorded synthetic walk";
 const WEB_NOTE =
-  "A browser cannot track a real walk, so this replays a recorded one. To count a real walk, add it by hand.";
+  "A browser cannot track a real walk. To count one, add it by hand.";
 const DENIED =
   "Location is off for Paw Medals, so the walk cannot be tracked. Turn it on in your phone settings, or add the walk by hand.";
 const START_FAILED = "Tracking could not start on this phone. Add the walk by hand instead.";

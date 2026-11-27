@@ -35,7 +35,7 @@ function Body({ id }: { id: string }) {
         </View>
       ) : (
         <View style={styles.stack}>
-          <AppText variant="h3" role="heading" level={2}>
+          <AppText variant="h1" role="heading" level={1}>
             {`${dogName} finished the ${enrollment.title}`}
           </AppText>
           <RewardBox kind="challenge" enrollmentId={id} dogName={dogName} title={enrollment.title} />
@@ -47,8 +47,11 @@ function Body({ id }: { id: string }) {
 
 export default function RewardBoxScreen() {
   const { enrollmentId } = useLocalSearchParams<{ enrollmentId: string }>();
+  const list = useEnrollments();
+  const finished = list.data?.find((e) => e.id === enrollmentId)?.finished_at != null;
+  // A finished box has one heading, the dog's finish; the generic title only stands in otherwise.
   return (
-    <Screen ground="navy" title={ROUTE_TITLES["/enrollments/[enrollmentId]/reward"]}>
+    <Screen ground="navy" title={finished ? undefined : ROUTE_TITLES["/enrollments/[enrollmentId]/reward"]}>
       <Body id={String(enrollmentId)} />
     </Screen>
   );
