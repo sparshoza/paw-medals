@@ -4,7 +4,8 @@ import { router, Stack, useLocalSearchParams, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { problemMessage } from "../../../src/api/messages";
 import { asProblem, unwrap } from "../../../src/api/problem";
-import { qk } from "../../../src/api/queries";
+import { qk, runsQuery } from "../../../src/api/queries";
+import type { components } from "../../../src/api/schema";
 import { SelfieStep } from "../../../src/features/SelfieStep";
 import { isWeb } from "../../../src/platform";
 import { loadRun, saveRun, type RunState } from "../../../src/run/runStore";
@@ -13,26 +14,37 @@ import { Button } from "../../../src/ui/Button";
 import { InlineNotice } from "../../../src/ui/InlineNotice";
 import { Screen } from "../../../src/ui/Screen";
 
+type RunSummary = components["schemas"]["RunSummary"];
+
 const UNREACHABLE = "Could not reach the server. Check the connection and try again.";
 
-/** Only the field this screen owns; everything else the run engine stored is kept as it was. */
-async function markStartDone(runId: string): Promise<void> {
+/**
+ * Only the field this screen owns; everything else the run engine stored is kept as it was.
+ * `serverRun` is read only when nothing is stored, and gives the run's own start time.
+ */
+async function markStartDone(runId: string, serverRun: () => Promise<RunSummary | undefined>): Promise<void> {
   try {
     const state = await loadRun(runId);
     if (state?.startSelfieDone) return;
-    // With nothing stored, a minimal record still stops resume from asking for the photo again.
-    const base: RunState = state ?? {
-      raceSlug: "",
-      dogId: "",
-      startedAt: new Date().toISOString(),
-      mode: isWeb() ? "replay" : "gps",
-      trackId: null,
-      sentCount: 0,
-      points: [],
-      queued: [],
-      acceptedTotal: 0,
-      startSelfieDone: false,
-    };
+    let base: RunState | null = state;
+    if (!base) {
+      // With nothing stored, a minimal record still stops resume from asking for the photo again.
+      // Its start time must be the server's: the GPS engine drops fixes from before it.
+      const run = await serverRun();
+      if (!run) return;
+      base = {
+        raceSlug: run.race_slug,
+        dogId: run.dog_id,
+        startedAt: run.started_at,
+        mode: isWeb() ? "replay" : "gps",
+        trackId: null,
+        sentCount: 0,
+        points: [],
+        queued: [],
+        acceptedTotal: 0,
+        startSelfieDone: false,
+      };
+    }
     await saveRun(runId, { ...base, startSelfieDone: true });
   } catch {
     // The run is open on the server either way; a missed save only shows this step once more.
@@ -84,7 +96,9 @@ export default function RunSelfie() {
 
   async function attached() {
     if (kind === "start") {
-      await markStartDone(runId);
+      await markStartDone(runId, async () =>
+        (await client.fetchQuery({ ...runsQuery(api), retry: false })).find((r) => r.id === runId),
+      );
       router.replace(`/runs/${runId}/live` as Href);
     } else {
       await finish();

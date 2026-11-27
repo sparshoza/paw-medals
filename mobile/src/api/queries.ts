@@ -1,4 +1,5 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
+import type { Api } from "./client";
 import { useApi, useSession } from "../session/session";
 import type { paths } from "./schema";
 import { unwrap } from "./problem";
@@ -86,14 +87,18 @@ export function useRaces(state: "open" | "past") {
   });
 }
 
+/** The runs list, shared by `useRuns` and imperative reads (`fetchQuery`) so both hit one cache entry. */
+export function runsQuery(api: Api) {
+  return {
+    queryKey: qk.runs(),
+    queryFn: async () => unwrap(await api.GET("/api/v1/runs")),
+  };
+}
+
 export function useRuns() {
   const api = useApi();
   const enabled = useEnabled();
-  return useQuery({
-    queryKey: qk.runs(),
-    enabled,
-    queryFn: async () => unwrap(await api.GET("/api/v1/runs")),
-  });
+  return useQuery({ ...runsQuery(api), enabled });
 }
 
 export function useRun(id: string) {

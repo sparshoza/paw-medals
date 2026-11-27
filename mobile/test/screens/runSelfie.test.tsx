@@ -84,13 +84,51 @@ test("Pause and leave returns to the Race tab", async () => {
   await waitFor(() => expect(screen.getByText("Race page")).toBeTruthy());
 });
 
+const summary = {
+  id: RUN,
+  race_slug: "dog-5k-2026-11-27",
+  race_title: "Dog 5K, Nov 27 to Dec 3",
+  dog_id: "dog-1",
+  status: "open",
+  started_at: "2026-11-28T13:55:00Z",
+  finished_at: null,
+  distance_m: null,
+  elapsed_s: null,
+};
+
 test("with no stored run, start still records the photo so resume does not ask again", async () => {
   await AsyncStorage.removeItem(`run:${RUN}`);
-  const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
+  const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE, "GET /api/v1/runs": () => [summary] });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
   await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
   expect(saved.startSelfieDone).toBe(true);
+});
+
+test("with no stored run, the record takes the run's start time from the server, not the phone clock", async () => {
+  await AsyncStorage.removeItem(`run:${RUN}`);
+  const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE, "GET /api/v1/runs": () => [summary] });
+  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
+  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("Live page")).toBeTruthy();
+  const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
+  expect(saved.startedAt).toBe("2026-11-28T13:55:00Z");
+  expect(saved.raceSlug).toBe("dog-5k-2026-11-27");
+  expect(saved.dogId).toBe("dog-1");
+});
+
+test("with no stored run and no run list, nothing is written from the phone clock", async () => {
+  await AsyncStorage.removeItem(`run:${RUN}`);
+  const api = fakeApi({
+    "POST /api/v1/demo/selfies": () => SELFIE,
+    "GET /api/v1/runs": () => problemResponse(503, "unavailable"),
+  });
+  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
+  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("Live page")).toBeTruthy();
+  expect(await AsyncStorage.getItem(`run:${RUN}`)).toBeNull();
 });
