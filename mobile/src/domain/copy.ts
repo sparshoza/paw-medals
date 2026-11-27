@@ -1,0 +1,67 @@
+import type { Board } from "./race";
+import { metresToMilesText, ordinal } from "./units";
+
+const FLAGS: Record<string, string> = {
+  too_fast: "The average speed was faster than a dog can keep up over 5K.",
+  teleport: "The track jumps further in a few seconds than anyone can run.",
+  gap: "The track has a stretch of more than a minute with no GPS points.",
+  too_short: "The track covers less than the full 5 km.",
+  too_few_points: "There are too few GPS points to check the route.",
+  "missing-selfie": "The run needs a photo at the start and at the finish.",
+  approved: "Checked by a reviewer and counted.",
+  rejected: "Checked by a reviewer and left out.",
+};
+
+export function flagCopy(flag: string): string {
+  return Object.hasOwn(FLAGS, flag) ? (FLAGS[flag] as string) : "This run needs a closer look.";
+}
+
+const PODIUM = /^podium-([a-z]+)-(\d)$/;
+
+export function badgeShort(badge: string, board: Board): string {
+  if (badge === "best-in-breed") return "Best in breed";
+  const m = PODIUM.exec(badge);
+  if (!m) return badge;
+  const place = ordinal(Number(m[2]));
+  return m[1] === board ? place : `${place} ${m[1]}`;
+}
+
+export function badgeSentence(badge: string, breed: string): string {
+  if (badge === "best-in-breed") return `Best in breed: ${breed}`;
+  const m = PODIUM.exec(badge);
+  if (!m) return badge;
+  const place = ordinal(Number(m[2]));
+  return m[1] === "senior" ? `${place} place, senior board` : `${place} place, ${m[1]} division`;
+}
+
+export function walkResultText(dogName: string, sentM: number, creditedM: number): string {
+  if (creditedM <= 0) {
+    return `${dogName} already has 10 miles for that day, so this one was not counted.`;
+  }
+  if (creditedM >= sentM) {
+    return `Counted ${metresToMilesText(sentM)} miles for ${dogName}.`;
+  }
+  return `Counted ${metresToMilesText(creditedM)} of ${metresToMilesText(sentM)} miles. ${dogName} reached the 10 mile daily limit.`;
+}
+
+export function greeting(hour: number): "Good morning" | "Good afternoon" | "Good evening" {
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+const ITEMS: Record<string, string> = {
+  medal: "Finisher medal",
+  "collar-charm": "Collar charm",
+  "framed-print": "Framed finish photo",
+  "race-medal": "Race medal",
+  "podium-print": "Podium print",
+};
+
+export function fulfilmentItemText(item: string): string {
+  return Object.hasOwn(ITEMS, item) ? (ITEMS[item] as string) : item;
+}
+
+export function shareMessage(dogName: string, title: string, demoUrl: string): string {
+  return `${dogName} finished the ${title}. Paw Medals ${demoUrl}`;
+}
