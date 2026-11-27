@@ -5,12 +5,19 @@ type HeadingLike = {
   getClientRects(): { length: number };
   /** Web: an inactive tab stays rendered but inert; its heading is not the screen on show. */
   closest?(selector: string): unknown;
+  /** False once the element has left the document (a loading title replaced by the content). */
+  isConnected?: boolean;
 };
 type DocLike = {
   querySelectorAll(selector: string): ArrayLike<HeadingLike>;
   activeElement?: unknown;
   body?: unknown;
+  addEventListener?(type: string, listener: () => void, capture: boolean): void;
+  removeEventListener?(type: string, listener: () => void, capture: boolean): void;
 };
+
+/** Any of these means the visitor has started using the page: the watch ends at once. */
+const VISITOR_EVENTS = ["pointerdown", "keydown"] as const;
 
 /**
  * How many frames route focus keeps working after a route change: about five seconds. A screen
@@ -40,26 +47,37 @@ export function focusHeading(doc: DocLike | undefined): HeadingLike | null {
 
 /**
  * Focus the heading now and keep watching for the frame budget: until a heading appears, and
- * again whenever focus falls back to the body (the focused loading title was replaced by the
- * loaded screen's h1). Stops early once the visitor moves focus elsewhere. Returns a cancel.
+ * again if the heading it focused leaves the document (a loading title replaced by the loaded
+ * screen's h1). Focus that merely falls to the body while that heading is still mounted (a click
+ * on blank space, a control that unmounted) is left alone. The first pointerdown or keydown, or
+ * focus moving to another element, ends the watch. Returns a cancel.
  */
 export function focusHeadingSoon(doc: DocLike | undefined, raf: (cb: () => void) => unknown): () => void {
   let left = FRAME_BUDGET;
-  let cancelled = false;
+  let done = false;
   let focused: HeadingLike | null = null;
+  const stop = () => {
+    if (done) return;
+    done = true;
+    for (const type of VISITOR_EVENTS) doc?.removeEventListener?.(type, stop, true);
+  };
+  for (const type of VISITOR_EVENTS) doc?.addEventListener?.(type, stop, true);
   const attempt = () => {
-    if (cancelled || !doc) return;
+    if (done || !doc) return;
     const active = doc.activeElement;
-    const lost = active === undefined || active === null || active === doc.body;
-    if (focused && active !== focused && !lost) return;
-    if (!focused || lost) focused = focusHeading(doc) ?? focused;
+    const atBody = active === undefined || active === null || active === doc.body;
+    if (focused && focused.isConnected !== false && active !== focused && !atBody) {
+      stop();
+      return;
+    }
+    if (!focused || focused.isConnected === false) focused = focusHeading(doc);
     if (left > 0) {
       left -= 1;
       raf(attempt);
+    } else {
+      stop();
     }
   };
   attempt();
-  return () => {
-    cancelled = true;
-  };
+  return stop;
 }

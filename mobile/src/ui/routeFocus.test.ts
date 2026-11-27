@@ -7,12 +7,17 @@ type FakeHeading = {
   focus: jest.Mock;
   getClientRects(): { length: number };
   closest(selector: string): unknown;
+  isConnected: boolean;
 };
+type Listener = () => void;
 type FakeDoc = {
   querySelectorAll: jest.Mock;
   activeElement: unknown;
   body: unknown;
   headings: FakeHeading[];
+  listeners: Map<string, Listener>;
+  addEventListener: jest.Mock;
+  removeEventListener: jest.Mock;
 };
 const BODY = { tag: "body" };
 let current: FakeDoc | null = null;
@@ -24,6 +29,7 @@ const heading = (visible = true, inert = false): FakeHeading => {
     }),
     getClientRects: () => ({ length: visible ? 1 : 0 }),
     closest: (selector: string) => (inert && selector.includes("[inert]") ? {} : null),
+    isConnected: true,
   };
   return h;
 };
@@ -33,6 +39,13 @@ const docOf = (...h1s: FakeHeading[]): FakeDoc => {
     querySelectorAll: jest.fn(() => doc.headings),
     activeElement: BODY,
     body: BODY,
+    listeners: new Map(),
+    addEventListener: jest.fn((type: string, fn: Listener, capture?: boolean) => {
+      if (capture) doc.listeners.set(type, fn);
+    }),
+    removeEventListener: jest.fn((type: string, fn: Listener) => {
+      if (doc.listeners.get(type) === fn) doc.listeners.delete(type);
+    }),
   };
   current = doc;
   return doc;
@@ -136,11 +149,51 @@ describe("focusHeadingSoon", () => {
     expect(doc.activeElement).toBe(loading);
     // The loading title unmounts (focus falls to the body) and the content h1 appears.
     const loaded = heading();
+    loading.isConnected = false;
     doc.headings = [loaded];
     doc.activeElement = BODY;
     frames.shift()?.();
     expect(loaded.focus).toHaveBeenCalledTimes(1);
     expect(doc.activeElement).toBe(loaded);
+  });
+
+  test("focus on the body while the focused h1 is still mounted is the visitor's: no refocus", () => {
+    const h1 = heading();
+    const doc = docOf(h1);
+    const frames: (() => void)[] = [];
+    focusHeadingSoon(doc, (cb) => frames.push(cb));
+    // A click on plain text or blank space, or a focused control that unmounted.
+    doc.activeElement = BODY;
+    drain(frames);
+    expect(h1.focus).toHaveBeenCalledTimes(1);
+    expect(doc.activeElement).toBe(BODY);
+  });
+
+  test("a pointerdown or keydown ends the watch and removes its listeners", () => {
+    for (const type of ["pointerdown", "keydown"]) {
+      const loading = heading(false);
+      const doc = docOf(loading);
+      const frames: (() => void)[] = [];
+      focusHeadingSoon(doc, (cb) => frames.push(cb));
+      expect(doc.listeners.has(type)).toBe(true);
+      doc.listeners.get(type)?.();
+      expect(doc.listeners.size).toBe(0);
+      loading.getClientRects = () => ({ length: 1 });
+      drain(frames);
+      expect(loading.focus).not.toHaveBeenCalled();
+    }
+  });
+
+  test("cancel and the end of the budget remove the listeners", () => {
+    const doc = docOf(heading(false));
+    const frames: (() => void)[] = [];
+    const cancel = focusHeadingSoon(doc, (cb) => frames.push(cb));
+    cancel();
+    expect(doc.listeners.size).toBe(0);
+    const later = docOf(heading(false));
+    focusHeadingSoon(later, (cb) => frames.push(cb));
+    drain(frames);
+    expect(later.listeners.size).toBe(0);
   });
 
   test("stops watching once the visitor moves focus somewhere else", () => {
