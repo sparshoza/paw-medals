@@ -172,6 +172,9 @@ test("ranked: best in breed alone is not a podium", async () => {
 
 test("ranked: the demo button goes to the enter screen", async () => {
   await open(apiWith(runOut()));
+  // Brief 4.15: a secondary button (outlined), not an underlined text button.
+  const label = await screen.findByText("Now try to break the rules");
+  expect(StyleSheet.flatten(label.props.style).textDecorationLine).toBe("none");
   await fireEvent.press(await screen.findByRole("button", { name: "Now try to break the rules" }));
   expect(await screen.findByText("Enter page")).toBeTruthy();
 });

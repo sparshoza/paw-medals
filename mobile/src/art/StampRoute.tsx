@@ -1,5 +1,6 @@
 import Svg, { G, Path, Circle } from "react-native-svg";
 import { colour } from "../ui/tokens";
+import { labelledSvg } from "./hidden";
 import { PawGlyph } from "./PawPrints";
 import { MedalGlyph } from "./MedalStamp";
 
@@ -39,9 +40,7 @@ export function StampRoute({ earned, total, finished, size, ground = "marigold" 
       width="100%"
       viewBox={`0 0 ${w} ${h}`}
       style={{ aspectRatio: w / h }}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label}
+      {...labelledSvg(label)}
     >
       <Path d={d} fill="none" stroke={ink} strokeWidth={3} strokeDasharray="2 8" strokeLinecap="round" />
       {stamps.map((s) =>

@@ -1,4 +1,4 @@
-import { decorativeSvg } from "./hidden";
+import { decorativeSvg, labelledSvg } from "./hidden";
 import Svg, { Circle, G, Path } from "react-native-svg";
 import { colour } from "../ui/tokens";
 
@@ -33,9 +33,7 @@ export function MedalStamp({ label, finished, size }: { label?: string; finished
       width={size}
       height={size}
       viewBox="-16 -16 32 32"
-      {...(label === undefined
-        ? decorativeSvg()
-        : { accessible: true, accessibilityLabel: label, accessibilityRole: "image" as const })}
+      {...(label === undefined ? decorativeSvg() : labelledSvg(label))}
     >
       <MedalGlyph finished={finished} />
     </Svg>

@@ -10,7 +10,7 @@ import Animated, {
 import Svg, { Circle, G, Path } from "react-native-svg";
 import { fitToView, haversineM, simplify, type GeoPoint } from "../domain/geo";
 import { colour } from "../ui/tokens";
-import { decorativeSvg } from "./hidden";
+import { decorativeSvg, labelledSvg } from "./hidden";
 import { MedalGlyph } from "./MedalStamp";
 import { PawGlyph } from "./PawPrints";
 
@@ -85,9 +85,7 @@ export function RouteTrace({ points, ground, view, finished, distanceM, targetKm
           width="100%"
           viewBox={`0 0 ${w} ${h}`}
           style={fit ? { width: drawW, height: (drawW * h) / w } : { aspectRatio: w / h }}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={spoken}
+          {...labelledSvg(spoken)}
         >
           {points.length > 1 ? (
             <Path

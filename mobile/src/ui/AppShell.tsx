@@ -35,14 +35,19 @@ function useRouteAnnouncement(pathname: string) {
     last.current = pathname;
     if (isWeb()) {
       // After the new screen has painted its heading.
+      let cancel: (() => void) | undefined;
       const t = setTimeout(() => {
         const g = globalThis as {
           document?: Parameters<typeof focusHeadingSoon>[0];
           requestAnimationFrame?: (cb: () => void) => unknown;
         };
-        focusHeadingSoon(g.document, (cb) => (g.requestAnimationFrame ?? setTimeout)(cb));
+        cancel = focusHeadingSoon(g.document, (cb) => (g.requestAnimationFrame ?? setTimeout)(cb));
       }, 0);
-      return () => clearTimeout(t);
+      // The next route change (or unmount) ends this one's watch, so two never fight over focus.
+      return () => {
+        clearTimeout(t);
+        cancel?.();
+      };
     }
     const title = routeTitle(pathname);
     if (title) announce(title);

@@ -272,7 +272,7 @@ export default function RunResult() {
         {seeBoard}
         {config.demoMode ? (
           <Button
-            kind="text"
+            kind="secondary"
             label="Now try to break the rules"
             onPress={() => router.push({ pathname: "/races/[slug]/enter", params: { slug } })}
           />

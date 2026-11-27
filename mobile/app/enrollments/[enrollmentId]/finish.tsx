@@ -72,7 +72,8 @@ function Body({ id }: { id: string }) {
   return (
     <Screen
       ground="navy"
-      title={list.isSuccess ? undefined : ROUTE_TITLES["/enrollments/[enrollmentId]/finish"]}
+      // The generic title stands in until the enrollment is known (loading, error, not found).
+      title={enrollment ? undefined : ROUTE_TITLES["/enrollments/[enrollmentId]/finish"]}
       bottom={
         selfieId ? (
           <Button

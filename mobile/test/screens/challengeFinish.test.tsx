@@ -86,3 +86,13 @@ test("an enrollment that is already finished goes straight to the reward box", a
   await renderScreen(routes, { initialUrl: `/enrollments/${ENR}/finish`, api, session: live });
   expect(await screen.findByText("Reward page")).toBeTruthy();
 });
+
+test("an enrollment that is not in the list still has a heading over the not-found line", async () => {
+  const api = fakeApi({
+    "GET /api/v1/dogs": () => [biscuit],
+    "GET /api/v1/enrollments": () => [],
+  });
+  await renderScreen(routes, { initialUrl: `/enrollments/${ENR}/finish`, api, session: live });
+  expect(await screen.findByText("That is not here any more.", { exact: false })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Finish the challenge" }).props["aria-level"]).toBe(1);
+});
