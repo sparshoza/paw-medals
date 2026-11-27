@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { problemMessage } from "../src/api/messages";
@@ -128,33 +128,32 @@ export default function ReviewDesk() {
   const [shipped, setShipped] = useState<Order[]>([]);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; runId: string } | null>(null);
-  const inflight = useRef(new Set<string>());
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  // Stable mutable sets (held in state, not refs, so handlers may close over them during render).
+  const [inflight] = useState(() => new Set<string>());
+  const [timers] = useState(() => new Set<ReturnType<typeof setTimeout>>());
 
   useEffect(() => {
-    const pending = timers.current;
     return () => {
-      pending.forEach(clearTimeout);
-      pending.clear();
+      timers.forEach(clearTimeout);
+      timers.clear();
     };
-  }, []);
+  }, [timers]);
 
   // A conflict message goes once the refreshed list no longer holds the run it was about.
-  const noticeRunId = notice?.runId;
   const heldIds = flagged.data?.map((r) => r.id);
-  useEffect(() => {
-    if (noticeRunId && heldIds && !flagged.isFetching && !heldIds.includes(noticeRunId)) setNotice(null);
-  }, [noticeRunId, heldIds, flagged.isFetching]);
+  const gone =
+    notice !== null && notice.runId !== "" && heldIds !== undefined && !flagged.isFetching && !heldIds.includes(notice.runId);
+  const shownNotice = notice && !gone ? notice : null;
 
   /** Runs one action per id at a time; a second press while one is out does nothing. */
   async function guarded(id: string, work: () => Promise<void>) {
-    if (inflight.current.has(id)) return;
-    inflight.current.add(id);
+    if (inflight.has(id)) return;
+    inflight.add(id);
     setBusy((b) => [...b, id]);
     try {
       await work();
     } finally {
-      inflight.current.delete(id);
+      inflight.delete(id);
       setBusy((b) => b.filter((x) => x !== id));
     }
   }
@@ -205,10 +204,10 @@ export default function ReviewDesk() {
       // Refresh now, so leaving early still refreshes; the row stays until the new list has landed.
       await client.invalidateQueries({ queryKey: qk.fulfilment() });
       const t = setTimeout(() => {
-        timers.current.delete(t);
+        timers.delete(t);
         setShipped((s) => s.filter((o) => o.id !== order.id));
       }, SHIPPED_LINGER_MS);
-      timers.current.add(t);
+      timers.add(t);
     });
   }
 
@@ -226,7 +225,7 @@ export default function ReviewDesk() {
           really posted.
         </AppText>
       </View>
-      {notice ? <InlineNotice kind="error">{notice.text}</InlineNotice> : null}
+      {shownNotice ? <InlineNotice kind="error">{shownNotice.text}</InlineNotice> : null}
 
       <AppText variant="h3" role="heading" level={2}>
         Held runs
