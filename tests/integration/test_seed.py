@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -43,7 +43,7 @@ def test_seed_has_open_race_and_all_divisions(db: Session) -> None:
     race = open_races[0]
     assert (race.window_start, race.window_end) == weekend_window(NOW)
     assert race.distance_m == 5000 and race.medal_name
-    assert race.slug == "dog-5k-2026-11"
+    assert race.slug == "dog-5k-2026-11-27"
 
     past = db.scalars(select(Race).where(Race.window_end <= NOW)).all()
     assert len(past) == 3
@@ -69,3 +69,25 @@ def test_seed_challenges_and_persona(db: Session) -> None:
     assert (persona.name, persona.breed, persona.weight_lb) == ("Biscuit", "Mixed breed", 30)
     mixed = db.scalar(select(func.count()).select_from(Dog).where(Dog.breed == "Mixed breed"))
     assert (mixed or 0) >= 4
+
+
+def _windows(db: Session) -> dict[str, tuple[datetime, datetime]]:
+    return {r.slug: (r.window_start, r.window_end) for r in db.scalars(select(Race))}
+
+
+def test_seeding_on_other_dates_never_moves_existing_races(db: Session) -> None:
+    build_seed(db, NOW)
+    db.flush()
+    before = _windows(db)
+
+    for later in (NOW + timedelta(days=1), NOW + timedelta(days=7), NOW + timedelta(days=40)):
+        build_seed(db, later)
+        db.flush()
+        after = _windows(db)
+        assert all(after[slug] == window for slug, window in before.items())
+
+    races = {r.id: r for r in db.scalars(select(Race))}
+    for run in db.scalars(select(Run)):
+        race = races[run.race_id]
+        assert run.finished_at is not None
+        assert race.window_start <= run.started_at < run.finished_at <= race.window_end

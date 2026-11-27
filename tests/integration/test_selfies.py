@@ -1,3 +1,4 @@
+import io
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -5,6 +6,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,8 +17,15 @@ from tests.integration.conftest import NOW, auth_headers, dog_body
 
 pytestmark = pytest.mark.integration
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+
+def _image(fmt: str) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), "#3657E8").save(buf, format=fmt)
+    return buf.getvalue()
+
+
+PNG = _image("PNG")
+JPEG = _image("JPEG")
 WINDOW_END = NOW + timedelta(hours=6)  # late uploads stay inside the 24h sandbox
 SLUG = "dog-5k-test"
 Headers = dict[str, str]
@@ -120,6 +129,43 @@ def test_selfie_too_large_rejected(client: TestClient, headers: Headers, run_id:
     assert response.json()["type"] == "too-large"
 
 
+def test_oversized_content_length_rejected_early(
+    client: TestClient, headers: Headers, run_id: str
+) -> None:
+    response = _upload(client, headers, run_id, PNG + b"\x00" * (3 * 1024 * 1024))
+    assert response.status_code == 413
+    assert response.json()["type"] == "too-large"
+
+
+def test_signature_only_file_that_does_not_decode_rejected(
+    client: TestClient, headers: Headers, run_id: str
+) -> None:
+    response = _upload(client, headers, run_id, b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+    assert response.status_code == 415
+    assert response.json()["type"] == "unsupported-media"
+
+
+def test_jpeg_bytes_labelled_png_rejected(
+    client: TestClient, headers: Headers, run_id: str
+) -> None:
+    assert _upload(client, headers, run_id, JPEG, "image/png").status_code == 415
+
+
+def test_other_sandbox_cannot_upload_to_run_or_enrollment(
+    client: TestClient, db: Session, headers: Headers, run_id: str
+) -> None:
+    enrollment_id = _enroll(client, db, headers)
+    other = auth_headers(client)
+    assert _upload(client, other, run_id).status_code == 404
+    response = client.post(
+        f"/api/v1/enrollments/{enrollment_id}/selfies",
+        files={"file": ("me.png", PNG, "image/png")},
+        headers=other,
+    )
+    assert response.status_code == 404
+    assert _demo(client, other, "start", {"run_id": run_id}).status_code == 404
+
+
 def test_wrong_magic_bytes_rejected(client: TestClient, headers: Headers, run_id: str) -> None:
     response = _upload(client, headers, run_id, b"GIF89a" + b"\x00" * 64, "image/png")
     assert response.status_code == 415
@@ -214,3 +260,32 @@ def test_demo_selfie_needs_exactly_one_target(client: TestClient, headers: Heade
     both = {"run_id": str(uuid.uuid4()), "enrollment_id": str(uuid.uuid4())}
     for body in ({}, both):
         assert _demo(client, headers, "start", body).status_code == 422
+
+
+def test_demo_enrollment_selfie_is_finish_only(
+    client: TestClient, db: Session, headers: Headers
+) -> None:
+    enrollment_id = _enroll(client, db, headers)
+    body = {"enrollment_id": enrollment_id}
+    assert _demo(client, headers, "start", body).status_code == 422
+    response = _demo(client, headers, "finish", body)
+    assert response.status_code == 201, response.text
+    selfie = db.get(Selfie, uuid.UUID(response.json()["selfie_id"]))
+    assert selfie is not None
+    assert (selfie.kind, str(selfie.enrollment_id)) == ("finish", enrollment_id)
+
+
+def test_canned_image_is_stored_once(
+    client: TestClient, headers: Headers, run_id: str, blobs: MemoryBlobStore
+) -> None:
+    puts: list[str] = []
+    original = blobs.put
+
+    def counting_put(key: str, data: bytes, content_type: str) -> None:
+        puts.append(key)
+        original(key, data, content_type)
+
+    blobs.put = counting_put  # type: ignore[method-assign]
+    for _ in range(12):
+        assert _demo(client, headers, "start", {"run_id": run_id}).status_code == 201
+    assert puts and len(puts) == len(set(puts))

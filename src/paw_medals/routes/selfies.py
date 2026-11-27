@@ -1,17 +1,20 @@
 """Selfies: proof of presence for runs and finished challenges, plus canned demo selfies."""
 
+import io
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Self
 
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, Request, Response, UploadFile
+from PIL import Image
 from pydantic import BaseModel, model_validator
 from sqlalchemy.orm import Session
+from starlette.middleware.base import RequestResponseEndpoint
 
 from paw_medals.db import get_db
 from paw_medals.models import Enrollment, Race, Run, Sandbox, Selfie
-from paw_medals.problems import ProblemError
+from paw_medals.problems import ProblemError, problem
 from paw_medals.races.service import accept_until
 from paw_medals.routes.challenges import _own_enrollment
 from paw_medals.routes.races import own_run_locked
@@ -21,11 +24,12 @@ from paw_medals.storage.blobs import BlobStore, get_blob_store
 router = APIRouter(tags=["selfies"])
 
 MAX_SELFIE_BYTES = 2 * 1024 * 1024
-# content type -> (leading magic bytes, file extension)
-IMAGE_TYPES: dict[str, tuple[bytes, str]] = {
-    "image/png": (b"\x89PNG", "png"),
-    "image/jpeg": (b"\xff\xd8\xff", "jpg"),
+# content type -> (leading magic bytes, file extension, Pillow format)
+IMAGE_TYPES: dict[str, tuple[bytes, str, str]] = {
+    "image/png": (b"\x89PNG\r\n\x1a\n", "png", "PNG"),
+    "image/jpeg": (b"\xff\xd8\xff", "jpg", "JPEG"),
 }
+MULTIPART_OVERHEAD = 16 * 1024
 CANNED_DIR = Path(__file__).resolve().parent.parent / "seed" / "selfies"
 
 Kind = Literal["start", "finish"]
@@ -62,11 +66,31 @@ def _read_image(file: UploadFile) -> tuple[bytes, str, str]:
     data = file.file.read(MAX_SELFIE_BYTES + 1)
     if len(data) > MAX_SELFIE_BYTES:
         raise ProblemError(413, "too-large", "Image too large", "Selfies can be 2 MB at most.")
-    if spec is None or not data.startswith(spec[0]):
+    if spec is None or not data.startswith(spec[0]) or not _decodes(data, spec[2]):
         raise ProblemError(
             415, "unsupported-media", "Unsupported image", "Upload a PNG or JPEG image."
         )
     return data, file.content_type or "", spec[1]
+
+
+def _decodes(data: bytes, expected_format: str) -> bool:
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            if img.format != expected_format:
+                return False
+            img.verify()
+    except Exception:  # noqa: BLE001  any decode failure (corrupt, bomb, truncated) means reject
+        return False
+    return True
+
+
+async def reject_oversized_upload(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    """Answer 413 from the Content-Length header, before the body is read."""
+    if request.method == "POST" and request.url.path.endswith("/selfies"):
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > MAX_SELFIE_BYTES + MULTIPART_OVERHEAD:
+            return problem(413, "too-large", "Image too large", "Selfies can be 2 MB at most.")
+    return await call_next(request)
 
 
 def _open_run(db: Session, sandbox: Sandbox, run_id: uuid.UUID, now: datetime) -> Run:
@@ -178,5 +202,6 @@ def attach_demo_selfie(
     selfie_id = uuid.uuid4()
     image = images[selfie_id.int % len(images)]
     key = f"seed/selfies/{image.name}"
-    blobs.put(key, image.read_bytes(), "image/png")
+    if not blobs.exists(key):
+        blobs.put(key, image.read_bytes(), "image/png")
     return _record(db, sandbox, now, kind, key, selfie_id, run, enrollment)

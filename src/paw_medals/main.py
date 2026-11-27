@@ -23,6 +23,7 @@ def create_app() -> FastAPI:
     application = FastAPI(title="Paw Medals", version="0.1.0")
     application.add_exception_handler(ProblemError, problem_error_handler)
     application.add_exception_handler(RequestValidationError, validation_error_handler)
+    application.middleware("http")(selfies.reject_oversized_upload)
     application.include_router(sessions.router, prefix="/api/v1")
     application.include_router(dogs.router, prefix="/api/v1")
     application.include_router(challenges.router, prefix="/api/v1")

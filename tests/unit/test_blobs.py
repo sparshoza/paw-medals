@@ -37,6 +37,22 @@ def test_r2_store_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
     with mock_aws():
         boto3.client("s3", region_name="us-east-1").create_bucket(Bucket="paw-test")
-        store = R2BlobStore("paw-test", None)
+        store = R2BlobStore("paw-test", "https://s3.us-east-1.amazonaws.com")
         store.put("k.png", b"png-bytes", "image/png")
         assert store.get("k.png") == b"png-bytes"
+
+
+def test_r2_backend_without_endpoint_fails_fast() -> None:
+    with pytest.raises(ValueError, match="R2_ENDPOINT"):
+        blob_store_from_settings(_settings(storage_backend="r2"))
+
+
+def test_exists_reports_presence(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    with mock_aws():
+        boto3.client("s3", region_name="us-east-1").create_bucket(Bucket="paw-test")
+        store = R2BlobStore("paw-test", "https://s3.us-east-1.amazonaws.com")
+        assert not store.exists("k.png")
+        store.put("k.png", b"x", "image/png")
+        assert store.exists("k.png")

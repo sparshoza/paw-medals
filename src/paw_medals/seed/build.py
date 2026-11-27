@@ -96,7 +96,7 @@ def weekend_window(now: datetime, tz: str = "America/New_York") -> tuple[datetim
 
 def _slug(window_start: datetime) -> str:
     local = window_start.astimezone(ZoneInfo("America/New_York"))
-    return f"dog-5k-{local.year}-{local.month:02d}"
+    return f"dog-5k-{local.date().isoformat()}"
 
 
 def _race_fields(window: tuple[datetime, datetime]) -> dict[str, object]:
@@ -111,17 +111,15 @@ def _race_fields(window: tuple[datetime, datetime]) -> dict[str, object]:
     }
 
 
-def _upsert_race(db: Session, window: tuple[datetime, datetime]) -> Race:
+def _ensure_race(db: Session, window: tuple[datetime, datetime]) -> Race:
+    """Get or create the race for a weekend. An existing race is never modified: its window is
+    what the runs (seeded and sandbox) were judged against."""
     slug = _slug(window[0])
     race = db.scalars(select(Race).where(Race.slug == slug)).first()
-    fields = _race_fields(window)
     if race is None:
-        race = Race(slug=slug, **fields)
+        race = Race(slug=slug, **_race_fields(window))
         db.add(race)
-    else:
-        for name, value in fields.items():
-            setattr(race, name, value)
-    db.flush()
+        db.flush()
     return race
 
 
@@ -228,9 +226,9 @@ def build_seed(session: Session, now: datetime) -> None:
     session.flush()
 
     open_window = weekend_window(now)
-    _upsert_race(session, open_window)
+    _ensure_race(session, open_window)
     dogs = _upsert_dogs(session, now)
     for window in _past_windows(open_window):
-        race = _upsert_race(session, window)
+        race = _ensure_race(session, window)
         _seed_runs(session, race, dogs, random.Random(race.slug))  # noqa: S311
     _upsert_persona(session)
