@@ -32,6 +32,10 @@
       [
         "expo-location",
         {
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isIosBackgroundLocationEnabled": false,
           "locationWhenInUsePermission": "Paw Medals uses your location only while a walk or run is on screen."
         }
       ],
@@ -39,6 +43,7 @@
         "expo-camera",
         {
           "cameraPermission": "Paw Medals takes the start and finish photo of you and your dog.",
+          "microphonePermission": false,
           "recordAudioAndroid": false
         }
       ]

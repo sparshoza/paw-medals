@@ -8,7 +8,8 @@ const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"
 
 test("every dependency is pinned exactly", () => {
   const all = { ...pkg.dependencies, ...pkg.devDependencies };
-  const loose = Object.entries(all).filter(([, v]) => v.startsWith("^") || v.startsWith("~"));
+  const exact = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
+  const loose = Object.entries(all).filter(([, v]) => !exact.test(v));
   expect(loose).toEqual([]);
   expect(Object.keys(all)).not.toContain("expo-task-manager");
 });
