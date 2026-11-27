@@ -1,7 +1,8 @@
-"""Benchmark normalize + validate_track on synthetic 5K tracks.
+"""Benchmark validate_track on synthetic 5K tracks.
 
 Run: python -m uv run python bench/track_validation.py
-Generation is untimed; only normalize() plus validate_track() is measured.
+Generation is untimed; only validate_track() is measured. It normalizes internally,
+which is what the API does, so normalize() is not called separately.
 Raw per-track timings go to bench/results/ (gitignored).
 """
 
@@ -13,13 +14,14 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+# Make src/ and scripts/ importable when run as a plain script.
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from make_track_fixtures import to_json, walk  # noqa: E402
 
-from paw_medals.domain.tracks import TrackPoint, normalize, validate_track  # noqa: E402
+from paw_medals.domain.tracks import TrackPoint, validate_track  # noqa: E402
 
 N_TRACKS = 1000
 TOTAL_M = 5050.0  # a 5K walk with a little margin over 5000 m
@@ -51,7 +53,6 @@ def main() -> None:
     tracks = [make_track(SEED_BASE + i) for i in range(N_TRACKS)]
     total_points = sum(len(t) for t in tracks)
 
-    normalize(tracks[0])  # warm up
     validate_track(tracks[0], REQUIRED_M)
 
     times_ms: list[float] = []
@@ -59,7 +60,6 @@ def main() -> None:
     wall0 = time.perf_counter()
     for pts in tracks:
         t0 = time.perf_counter()
-        normalize(pts)
         result = validate_track(pts, REQUIRED_M)
         times_ms.append((time.perf_counter() - t0) * 1000)
         flagged += 0 if result.ok else 1
