@@ -139,7 +139,9 @@ export function SessionProvider({
 
   const setActiveDogId = useCallback((id: string | null) => {
     setActiveDog(id);
-    void (id === null ? removeKey("activeDog") : setJSON("activeDog", id));
+    (id === null ? removeKey("activeDog") : setJSON("activeDog", id)).catch(() => {
+      // The choice still holds in memory; a failed write only means it is not kept after a reload.
+    });
   }, []);
 
   const value = useMemo<SessionApi>(

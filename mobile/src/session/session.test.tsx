@@ -187,6 +187,30 @@ describe("SessionProvider", () => {
     expect(await AsyncStorage.getItem("run:old")).toBeNull();
   });
 
+  test.each([
+    ["stored", "dog-2", "setItem"],
+    ["cleared", null, "removeItem"],
+  ] as const)("a storage failure when the active dog is %s raises no unhandled rejection", async (_label, id, method) => {
+    await mount();
+    await screen.findByText(/^ready/);
+    const seen: unknown[] = [];
+    const onUnhandled = (reason: unknown) => seen.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      jest.spyOn(AsyncStorage, method).mockRejectedValueOnce(new Error("disk"));
+      await act(async () => {
+        latest.setActiveDogId(id);
+      });
+      // Unhandled rejections are reported after the microtask queue drains.
+      await new Promise((r) => setImmediate(r));
+      await new Promise((r) => setImmediate(r));
+      expect(seen).toEqual([]);
+      expect(latest.activeDogId).toBe(id);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
   test("a storage failure while ending does not escape", async () => {
     await mount();
     await screen.findByText(/^ready/);
