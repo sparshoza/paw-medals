@@ -55,6 +55,7 @@
     "typecheck": "expo customize tsconfig.json && tsc --noEmit",
     "lint": "expo lint",
     "test": "jest",
+    "export:web": "expo export --platform web",
     "api:gen": "node scripts/api-types.mjs",
     "api:check": "node scripts/api-types.mjs --check",
     "check": "npm run api:check && npm run typecheck && npm run lint && npm test -- --ci"
