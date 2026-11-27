@@ -1,0 +1,53 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { Text } from "react-native";
+import About from "../../app/about";
+import Index from "../../app/index";
+import { fakeApi } from "../fakeApi";
+import { biscuit, session } from "../fixtures";
+import { renderScreen } from "../render";
+
+const live = { ...session, expiresAt: "2099-01-01T12:00:00Z" };
+const routes = { index: Index, about: About, home: () => <Text>Home page</Text> };
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+});
+
+describe("about", () => {
+  test("states the data is synthetic and what the server checks and does not prove", async () => {
+    await renderScreen(routes, { initialUrl: "/about", session: null });
+    expect(await screen.findByRole("header", { name: "About this demo" })).toBeTruthy();
+    expect(screen.getByText(/Every dog, walk and photo is invented/)).toBeTruthy();
+    expect(screen.getByRole("header", { name: "What the server checks" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "What it does not prove" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Code on GitHub" })).toBeTruthy();
+  });
+
+  test("shows when the session expires", async () => {
+    await renderScreen(routes, { initialUrl: "/about", session: live });
+    expect(await screen.findByText(/Your sandbox clears on .*2099/)).toBeTruthy();
+  });
+
+  test("Start a fresh sandbox asks first, then replaces the token", async () => {
+    await AsyncStorage.setItem("session", JSON.stringify(live));
+    const a = fakeApi({
+      "POST /api/v1/sessions": () => ({
+        token: "second-token",
+        expires_at: "2099-02-01T00:00:00Z",
+        persona_dog_id: biscuit.id,
+        persona_enrollment_id: null,
+      }),
+    });
+    const r = await renderScreen(routes, { initialUrl: "/about", session: live, api: a });
+    await fireEvent.press(await screen.findByRole("button", { name: "Start a fresh sandbox" }));
+    expect(await screen.findByText("This leaves your current dogs and runs behind.")).toBeTruthy();
+    expect(a.calls).toHaveLength(0);
+    await fireEvent.press(screen.getByRole("button", { name: "Start a new sandbox" }));
+    await waitFor(async () =>
+      expect(JSON.parse((await AsyncStorage.getItem("session")) ?? "{}").token).toBe("second-token"),
+    );
+    expect(a.calls.filter((c) => c.path === "/api/v1/sessions")).toHaveLength(1);
+    await waitFor(() => expect(r.getPathname()).toBe("/home"));
+  });
+});
