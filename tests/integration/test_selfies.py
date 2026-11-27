@@ -10,7 +10,8 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from paw_medals.models import Challenge, Enrollment, Race, Selfie
+from paw_medals.models import Challenge, Enrollment, Race, Run, Selfie
+from paw_medals.routes.selfies import MAX_SELFIES_PER_SANDBOX
 from paw_medals.sandbox.auth import get_now
 from paw_medals.storage.blobs import MemoryBlobStore
 from tests.integration.conftest import NOW, auth_headers, dog_body
@@ -323,3 +324,25 @@ def test_image_of_exactly_4096_px_accepted(
     buf = io.BytesIO()
     Image.new("1", (4096, 4096)).save(buf, format="PNG")
     assert _upload(client, headers, run_id, buf.getvalue()).status_code == 201
+
+
+def test_selfie_cap_per_sandbox(
+    client: TestClient, db: Session, headers: Headers, run_id: str
+) -> None:
+    run = db.get(Run, uuid.UUID(run_id))
+    assert run is not None
+    db.add_all(
+        Selfie(
+            sandbox_id=run.sandbox_id, run_id=run.id, kind="start", storage_key="k", taken_at=NOW
+        )
+        for _ in range(MAX_SELFIES_PER_SANDBOX - 1)
+    )
+    db.flush()
+    assert _upload(client, headers, run_id).status_code == 201  # the 20th
+
+    for response in (
+        _upload(client, headers, run_id),
+        _demo(client, headers, "finish", {"run_id": run_id}),
+    ):
+        assert response.status_code == 429, response.text
+        assert response.json()["type"] == "sandbox-limit"

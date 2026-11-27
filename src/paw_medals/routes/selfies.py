@@ -9,6 +9,7 @@ from typing import Literal, Self
 from fastapi import APIRouter, Depends, Request, Response, UploadFile
 from PIL import Image
 from pydantic import BaseModel, model_validator
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.middleware.base import RequestResponseEndpoint
 
@@ -25,6 +26,7 @@ router = APIRouter(tags=["selfies"])
 
 MAX_SELFIE_BYTES = 2 * 1024 * 1024
 MAX_SELFIE_PX = 4096  # per side
+MAX_SELFIES_PER_SANDBOX = 20
 # content type -> (leading magic bytes, file extension, Pillow format)
 IMAGE_TYPES: dict[str, tuple[bytes, str, str]] = {
     "image/png": (b"\x89PNG\r\n\x1a\n", "png", "PNG"),
@@ -134,6 +136,24 @@ def _open_enrollment(db: Session, sandbox: Sandbox, enrollment_id: uuid.UUID) ->
     return enrollment
 
 
+def _enforce_selfie_cap(db: Session, sandbox: Sandbox) -> None:
+    """At most MAX_SELFIES_PER_SANDBOX selfies per sandbox.
+
+    count_write has already updated (and so row-locked) the sandbox, so concurrent uploads in
+    one sandbox count one at a time.
+    """
+    taken = db.scalar(
+        select(func.count()).select_from(Selfie).where(Selfie.sandbox_id == sandbox.id)
+    )
+    if (taken or 0) >= MAX_SELFIES_PER_SANDBOX:
+        raise ProblemError(
+            429,
+            "sandbox-limit",
+            "Selfie limit reached",
+            f"This demo session allows {MAX_SELFIES_PER_SANDBOX} selfies.",
+        )
+
+
 def _record(
     db: Session,
     sandbox: Sandbox,
@@ -172,6 +192,7 @@ def upload_run_selfie(
 ) -> SelfieOut:
     data, content_type, ext = _read_image(file)
     run = _open_run(db, sandbox, run_id, now)
+    _enforce_selfie_cap(db, sandbox)
     selfie_id = uuid.uuid4()
     key = f"selfies/{sandbox.id}/{selfie_id}.{ext}"
     out = _record(db, sandbox, now, kind, key, selfie_id, run, None)
@@ -191,6 +212,7 @@ def upload_enrollment_selfie(
 ) -> SelfieOut:
     data, content_type, ext = _read_image(file)
     enrollment = _open_enrollment(db, sandbox, enrollment_id)
+    _enforce_selfie_cap(db, sandbox)
     selfie_id = uuid.uuid4()
     key = f"selfies/{sandbox.id}/{selfie_id}.{ext}"
     out = _record(db, sandbox, now, "finish", key, selfie_id, None, enrollment)
@@ -219,6 +241,7 @@ def attach_demo_selfie(
                 422, "validation-error", "Invalid request", "kind: enrollments take finish selfies"
             )
         enrollment = _open_enrollment(db, sandbox, body.enrollment_id)
+    _enforce_selfie_cap(db, sandbox)
     images = sorted(CANNED_DIR.glob("*.png"))
     if not images:  # unreachable: the images ship with the package
         raise ProblemError(503, "unavailable", "Unavailable", "No canned selfies are installed.")

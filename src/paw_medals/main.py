@@ -3,8 +3,15 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from paw_medals.problems import ProblemError, problem, problem_error_handler
+from paw_medals.problems import (
+    ProblemError,
+    http_error_handler,
+    problem,
+    problem_error_handler,
+    unhandled_error_handler,
+)
 from paw_medals.routes import (
     admin,
     challenges,
@@ -32,6 +39,8 @@ def create_app() -> FastAPI:
     application = FastAPI(title="Paw Medals", version="0.1.0")
     application.add_exception_handler(ProblemError, problem_error_handler)
     application.add_exception_handler(RequestValidationError, validation_error_handler)
+    application.add_exception_handler(StarletteHTTPException, http_error_handler)
+    application.add_exception_handler(Exception, unhandled_error_handler)
     application.middleware("http")(selfies.reject_oversized_upload)
     application.include_router(sessions.router, prefix="/api/v1")
     application.include_router(dogs.router, prefix="/api/v1")
