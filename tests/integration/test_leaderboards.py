@@ -83,11 +83,13 @@ def test_flagged_runs_excluded_from_leaderboard(
 ) -> None:
     add_run(db, race, "Fast", 100, status="flagged")
     add_run(db, race, "Open", None, status="open")
-    add_run(db, race, "Ok", 200)
+    ok = add_run(db, race, "Ok", 200)
     result = entries(client, auth_headers(client))
     assert [e["dog_name"] for e in result] == ["Ok"]
     assert result[0] == {
         "rank": 1,
+        "run_id": str(ok.id),
+        "mine": False,
         "dog_name": "Ok",
         "breed": "Beagle",
         "elapsed_s": 200,
@@ -140,8 +142,8 @@ def test_other_visitors_sandbox_hidden_shared_and_own_visible(
     add_run(db, race, "Seed", 300)
     add_run(db, race, "Mine", 310, sandbox_id=own.id)
     add_run(db, race, "Theirs", 100, sandbox_id=other.id)
-    names = [e["dog_name"] for e in entries(client, headers)]
-    assert names == ["Seed", "Mine"]
+    listed = [(e["dog_name"], e["mine"]) for e in entries(client, headers)]
+    assert listed == [("Seed", False), ("Mine", True)]
 
 
 def test_unknown_race_and_board(client: TestClient, race: Race) -> None:

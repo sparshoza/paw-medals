@@ -43,9 +43,13 @@ def enforce_rate_limit(db: Session, client_hash: str, now: datetime) -> None:
 class NewSession:
     sandbox: Sandbox
     persona_dog_id: uuid.UUID | None
+    persona_enrollment_id: uuid.UUID | None
 
 
-def _copy_persona(db: Session, sandbox: Sandbox, now: datetime) -> uuid.UUID | None:
+def _copy_persona(
+    db: Session, sandbox: Sandbox, now: datetime
+) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    """Copy the persona dog, its enrollment and walks; return (dog id, enrollment id)."""
     persona = db.scalars(
         select(Dog)
         .where(Dog.is_demo_persona.is_(True), Dog.sandbox_id.is_(None))
@@ -53,7 +57,7 @@ def _copy_persona(db: Session, sandbox: Sandbox, now: datetime) -> uuid.UUID | N
         .limit(1)
     ).first()
     if persona is None:
-        return None
+        return None, None
     dog = Dog(
         sandbox_id=sandbox.id,
         name=persona.name,
@@ -67,14 +71,14 @@ def _copy_persona(db: Session, sandbox: Sandbox, now: datetime) -> uuid.UUID | N
     challenge = db.scalars(
         select(Challenge).where(Challenge.slug == PERSONA_CHALLENGE_SLUG)
     ).first()
+    enrollment: Enrollment | None = None
     if challenge is not None:
         # Backdated so the template walks count toward progress.
         started = now - timedelta(days=max(days for days, _ in PERSONA_WALKS) + 1)
-        db.add(
-            Enrollment(
-                sandbox_id=sandbox.id, dog_id=dog.id, challenge_id=challenge.id, created_at=started
-            )
+        enrollment = Enrollment(
+            sandbox_id=sandbox.id, dog_id=dog.id, challenge_id=challenge.id, created_at=started
         )
+        db.add(enrollment)
     for days_ago, metres in PERSONA_WALKS:
         db.add(
             Walk(
@@ -88,7 +92,7 @@ def _copy_persona(db: Session, sandbox: Sandbox, now: datetime) -> uuid.UUID | N
             )
         )
     db.flush()
-    return dog.id
+    return dog.id, enrollment.id if enrollment else None
 
 
 def create_session(db: Session, *, now: datetime, ttl_hours: int, client_hash: str) -> NewSession:
@@ -101,7 +105,8 @@ def create_session(db: Session, *, now: datetime, ttl_hours: int, client_hash: s
     )
     db.add(sandbox)
     db.flush()
-    return NewSession(sandbox, _copy_persona(db, sandbox, now))
+    dog_id, enrollment_id = _copy_persona(db, sandbox, now)
+    return NewSession(sandbox, dog_id, enrollment_id)
 
 
 def purge_expired(db: Session, now: datetime) -> int:

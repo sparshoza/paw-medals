@@ -46,3 +46,15 @@ class RunOut(BaseModel):
     distance_m: int | None
     elapsed_s: int | None
     flags: list[str]
+
+
+class RunSummary(BaseModel):
+    id: uuid.UUID
+    race_slug: str
+    race_title: str
+    dog_id: uuid.UUID
+    status: Literal["open", "ranked", "flagged"]
+    started_at: datetime
+    finished_at: datetime | None
+    distance_m: int | None
+    elapsed_s: int | None

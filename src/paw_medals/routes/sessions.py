@@ -18,6 +18,7 @@ class SessionOut(BaseModel):
     token: str
     expires_at: str
     persona_dog_id: str | None
+    persona_enrollment_id: str | None
 
 
 def client_ip(request: Request, settings: Settings) -> str:
@@ -45,8 +46,10 @@ def post_session(
     )
     sandbox = created.sandbox
     persona = created.persona_dog_id
+    enrollment = created.persona_enrollment_id
     return SessionOut(
         token=issue_token(sandbox.id, sandbox.expires_at, settings.jwt_secret),
         expires_at=sandbox.expires_at.isoformat(),
         persona_dog_id=str(persona) if persona else None,
+        persona_enrollment_id=str(enrollment) if enrollment else None,
     )

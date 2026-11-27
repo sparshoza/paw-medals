@@ -111,7 +111,7 @@ def test_create_session_returns_token_and_persona(client: TestClient, db: Sessio
 
     body = _login(client)
 
-    assert set(body) == {"token", "expires_at", "persona_dog_id"}
+    assert set(body) == {"token", "expires_at", "persona_dog_id", "persona_enrollment_id"}
     assert body["persona_dog_id"] != str(persona.id)
     copy = db.get(Dog, body["persona_dog_id"])
     assert copy is not None
@@ -122,6 +122,7 @@ def test_create_session_returns_token_and_persona(client: TestClient, db: Sessio
     enrollments = db.scalars(select(Enrollment).where(Enrollment.dog_id == copy.id)).all()
     walks = db.scalars(select(Walk).where(Walk.dog_id == copy.id)).all()
     assert len(enrollments) == 1 and enrollments[0].sandbox_id == sandbox.id
+    assert body["persona_enrollment_id"] == str(enrollments[0].id)
     assert len(walks) >= 2 and all(w.sandbox_id == sandbox.id for w in walks)
     # the seed persona itself is untouched
     assert db.scalar(select(func.count()).select_from(Walk).where(Walk.dog_id == persona.id)) == 0

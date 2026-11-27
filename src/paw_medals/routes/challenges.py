@@ -18,6 +18,7 @@ from paw_medals.schemas.challenges import (
     EnrolledOut,
     EnrollIn,
     EnrollmentOut,
+    EnrollmentSummary,
     FinishIn,
     WalkIn,
     WalkOut,
@@ -38,6 +39,14 @@ def _progress_m(db: Session, enrollment: Enrollment) -> int:
         )
     )
     return int(total or 0)
+
+
+def challenge_of(db: Session, enrollment: Enrollment) -> Challenge:
+    """The enrollment's challenge. A missing row is a broken invariant, never a goal of 0."""
+    challenge = db.get(Challenge, enrollment.challenge_id)
+    if challenge is None:
+        raise LookupError(f"challenge {enrollment.challenge_id} of enrollment {enrollment.id}")
+    return challenge
 
 
 def _out(db: Session, enrollment: Enrollment, goal_m: int) -> EnrollmentOut:
@@ -150,6 +159,32 @@ def log_walk(
     return WalkOut(credited_m=credited, flagged=flagged)
 
 
+@router.get("/enrollments")
+def list_enrollments(
+    sandbox: Sandbox = Depends(current_sandbox), db: Session = Depends(get_db)
+) -> list[EnrollmentSummary]:
+    """The caller's enrollments, oldest first."""
+    rows = db.scalars(
+        select(Enrollment)
+        .where(Enrollment.sandbox_id == sandbox.id)
+        .order_by(Enrollment.created_at, Enrollment.id)
+    ).all()
+    out = []
+    for enrollment in rows:
+        challenge = challenge_of(db, enrollment)
+        base = _out(db, enrollment, challenge.goal_m)
+        out.append(
+            EnrollmentSummary(
+                **base.model_dump(),
+                id=enrollment.id,
+                dog_id=enrollment.dog_id,
+                challenge_slug=challenge.slug,
+                title=challenge.title,
+            )
+        )
+    return out
+
+
 @router.get("/enrollments/{enrollment_id}")
 def get_enrollment(
     enrollment_id: uuid.UUID,
@@ -157,8 +192,7 @@ def get_enrollment(
     db: Session = Depends(get_db),
 ) -> EnrollmentOut:
     enrollment = own_enrollment(db, sandbox, enrollment_id)
-    goal_m = db.scalar(select(Challenge.goal_m).where(Challenge.id == enrollment.challenge_id))
-    return _out(db, enrollment, int(goal_m or 0))
+    return _out(db, enrollment, challenge_of(db, enrollment).goal_m)
 
 
 @router.post("/enrollments/{enrollment_id}/finish")
@@ -175,9 +209,7 @@ def finish(
         raise ProblemError(
             409, "already-finished", "Already finished", "This challenge is already finished."
         )
-    goal_m = int(
-        db.scalar(select(Challenge.goal_m).where(Challenge.id == enrollment.challenge_id)) or 0
-    )
+    goal_m = challenge_of(db, enrollment).goal_m
     if _progress_m(db, enrollment) < goal_m:
         raise ProblemError(
             409, "not-finished", "Goal not reached", "The distance goal has not been reached yet."

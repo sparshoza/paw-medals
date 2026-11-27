@@ -45,5 +45,9 @@ class EnrolledOut(EnrollmentOut):
     challenge_slug: str
 
 
+class EnrollmentSummary(EnrolledOut):
+    title: str
+
+
 class FinishIn(BaseModel):
     selfie_id: uuid.UUID

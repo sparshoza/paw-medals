@@ -22,6 +22,8 @@ Board = Literal["overall", "toy", "small", "medium", "large", "giant", "senior"]
 
 class LeaderboardEntry(BaseModel):
     rank: int
+    run_id: uuid.UUID
+    mine: bool
     dog_name: str
     breed: str
     elapsed_s: int
@@ -81,6 +83,9 @@ def leaderboard(
     if race is None:
         raise ProblemError(404, "not-found", "Not found", "No such race.")
     runs = visible_ranked_runs(db, sandbox, race.id)
+    mine = set(
+        db.scalars(select(Run.id).where(Run.race_id == race.id, Run.sandbox_id == sandbox.id))
+    )
     badges = _badges(runs)
     if board == "overall":
         pool = runs
@@ -92,6 +97,8 @@ def leaderboard(
         entries=[
             LeaderboardEntry(
                 rank=place,
+                run_id=run.run_id,
+                mine=run.run_id in mine,
                 dog_name=run.dog_name,
                 breed=run.breed,
                 elapsed_s=run.elapsed_s,

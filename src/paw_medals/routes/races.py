@@ -22,6 +22,7 @@ from paw_medals.schemas.races import (
     PointsOut,
     RaceOut,
     RunOut,
+    RunSummary,
     StartRunIn,
 )
 
@@ -38,7 +39,7 @@ def _run_out(run: Run) -> RunOut:
             "id": run.id,
             "division": run.division,
             "senior": run.senior,
-            "started_at": run.started_at,
+            "started_at": run.started_at.astimezone(UTC),
             "status": run.status,
             "distance_m": run.distance_m,
             "elapsed_s": run.elapsed_s,
@@ -95,6 +96,48 @@ def list_races(
         )
         for r in db.scalars(query)
     ]
+
+
+@router.get("/runs")
+def list_runs(
+    sandbox: Sandbox = Depends(current_sandbox), db: Session = Depends(get_db)
+) -> list[RunSummary]:
+    """The caller's runs, newest first."""
+    rows = db.execute(
+        select(Run, Race.slug, Race.title)
+        .join(Race, Race.id == Run.race_id)
+        .where(Run.sandbox_id == sandbox.id)
+        .order_by(Run.started_at.desc(), Run.id)
+    ).all()
+    return [
+        RunSummary.model_validate(
+            {
+                "id": run.id,
+                "race_slug": slug,
+                "race_title": title,
+                "dog_id": run.dog_id,
+                "status": run.status,
+                "started_at": run.started_at.astimezone(UTC),
+                "finished_at": run.finished_at.astimezone(UTC) if run.finished_at else None,
+                "distance_m": run.distance_m,
+                "elapsed_s": run.elapsed_s,
+            }
+        )
+        for run, slug, title in rows
+    ]
+
+
+@router.get("/runs/{run_id}")
+def get_run(
+    run_id: uuid.UUID,
+    sandbox: Sandbox = Depends(current_sandbox),
+    db: Session = Depends(get_db),
+) -> RunOut:
+    """One of the caller's runs; seeded and other visitors' runs are not found."""
+    run = db.scalars(select(Run).where(Run.id == run_id, Run.sandbox_id == sandbox.id)).first()
+    if run is None:
+        raise _not_found("run")
+    return _run_out(run)
 
 
 @router.post("/races/{slug}/runs", status_code=201)
