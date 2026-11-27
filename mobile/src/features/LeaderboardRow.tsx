@@ -66,6 +66,7 @@ export function LeaderboardRow({
     <Animated.View style={fade}>
       <View
         accessible
+        role="listitem"
         accessibilityLabel={rowLabel(entry, board)}
         style={[styles.row, entry.mine && styles.mine]}
       >

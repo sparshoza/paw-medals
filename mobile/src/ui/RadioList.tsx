@@ -1,7 +1,6 @@
 import { Fragment, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "./AppText";
-import { surfaceText, useSurface } from "./context";
 import { colour, radius, size, space } from "./tokens";
 
 type Option<T extends string> = {
@@ -22,8 +21,6 @@ type Props<T extends string> = {
 
 /** Single choice. The whole row is the target; arrow keys move the choice on web. */
 export function RadioList<T extends string>({ options, value, onChange, label, groups }: Props<T>) {
-  const { surface } = useSurface();
-  const mutedColour = surfaceText(surface).muted;
   const rows = useRef<({ focus?: () => void } | null)[]>([]);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const selectedIndex = options.findIndex((o) => o.value === value && !o.disabled);
@@ -61,7 +58,8 @@ export function RadioList<T extends string>({ options, value, onChange, label, g
           <Fragment key={option.value}>
             {heading ? (
               <View style={index > 0 ? styles.groupGap : undefined}>
-                <AppText variant="label" role="heading" style={{ color: mutedColour }}>
+                {/* Navy label, not muted: a group heading, so it must not read as a small kicker. */}
+                <AppText variant="label" role="heading">
                   {heading.heading}
                 </AppText>
               </View>

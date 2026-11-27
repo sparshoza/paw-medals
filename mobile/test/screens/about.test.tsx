@@ -26,7 +26,8 @@ describe("about", () => {
 
   test("shows when the session expires", async () => {
     await renderScreen(routes, { initialUrl: "/about", session: live });
-    expect(await screen.findByText(/Your sandbox clears on .*2099/)).toBeTruthy();
+    // US style like the rest of the app ("Nov 27 to Dec 3"), not day first.
+    expect(await screen.findByText(/Your sandbox clears on [A-Z][a-z]{2} \d{1,2} at \d{1,2}:\d{2}\s?(AM|PM)/)).toBeTruthy();
   });
 
   test("Start a fresh sandbox asks first, then replaces the token", async () => {

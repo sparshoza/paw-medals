@@ -17,7 +17,10 @@ import { space } from "../src/ui/tokens";
 function expiry(iso: string): string | null {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return null;
-  return at.toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" });
+  // US style like the race dates elsewhere: "Nov 29 at 2:16 AM", in the device's time zone.
+  const day = at.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${day} at ${time}`;
 }
 
 function Section({ title, children }: { title: string; children: string }) {

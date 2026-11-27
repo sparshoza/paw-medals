@@ -53,7 +53,7 @@ function Rows({ slug, board }: { slug: string; board: Board }) {
       {query.data && query.data.entries.length === 0 ? (
         <InlineNotice kind="info">{emptyLine(board)}</InlineNotice>
       ) : (
-        <View>
+        <View role="list">
           {(query.data?.entries ?? []).map((entry, index) => (
             <LeaderboardRow key={entry.run_id} entry={entry} board={board} index={index} />
           ))}

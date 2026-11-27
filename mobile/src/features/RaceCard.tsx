@@ -78,6 +78,7 @@ export function RaceCard({ race, dog, run, onAction, detailed = false }: Props) 
 
 const styles = StyleSheet.create({
   stack: { gap: space.s12 },
-  facts: { flexDirection: "row", alignItems: "center", gap: space.s12 },
-  factText: { flex: 1 },
+  // Wraps rather than breaking words: on a narrow or zoomed screen the text drops under the medal.
+  facts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.s12 },
+  factText: { flexGrow: 1, flexShrink: 1, flexBasis: 120 },
 });

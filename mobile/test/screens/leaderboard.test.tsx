@@ -112,6 +112,14 @@ describe("Race detail and leaderboard", () => {
     await screen.findByText("Dog7");
     const ranks = screen.getAllByText(/^[0-9]+$/).map((t) => t.props.children);
     expect(ranks).toEqual(["1", "2", "2", "4"]);
+    // A list of list items, so a screen reader announces how many rows there are.
+    const rows = screen.getAllByLabelText(/^\d+(st|nd|rd|th)\. Dog/);
+    expect(rows).toHaveLength(4);
+    for (const row of rows) expect(row.props.role).toBe("listitem");
+    type Node = { props: { role?: string }; parent: Node | null };
+    let node = rows[0] as unknown as Node | null;
+    while (node && node.props.role !== "list") node = node.parent;
+    expect(node).not.toBeNull();
   });
 
   test("shows where the dog stands, division first, from its own entries", async () => {

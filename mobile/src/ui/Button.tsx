@@ -112,8 +112,19 @@ export function Button({
     ];
   };
 
+  // The reason sits above the button: in a pinned action area, below would be the screen edge.
+  const reason =
+    disabled && !pending && disabledReason ? (
+      <View style={styles.reason}>
+        <AppText variant="small" style={{ color: muted }}>
+          {disabledReason}
+        </AppText>
+      </View>
+    ) : null;
+
   return (
     <View>
+      {reason}
       <Animated.View style={press.style}>
         <Pressable
           accessibilityRole="button"
@@ -139,13 +150,6 @@ export function Button({
           </AppText>
         </Pressable>
       </Animated.View>
-      {disabled && !pending && disabledReason ? (
-        <View style={styles.reason}>
-          <AppText variant="small" style={{ color: muted }}>
-            {disabledReason}
-          </AppText>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -158,5 +162,5 @@ const styles = StyleSheet.create({
     paddingVertical: space.s8,
   },
   start: { alignItems: "flex-start", paddingHorizontal: 0, alignSelf: "flex-start" },
-  reason: { marginTop: space.s8 },
+  reason: { marginBottom: space.s8 },
 });
