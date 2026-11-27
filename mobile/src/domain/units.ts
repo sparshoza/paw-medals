@@ -37,9 +37,11 @@ export function spokenDuration(s: number): string {
 /**
  * Pace per km and per mile. The per-mile value is derived from the rounded per-km
  * seconds (2024 s over 5 km is 405 s per km, so 652 s per mile), not from elapsed
- * directly, so the two numbers shown side by side always agree.
+ * directly, so the two numbers shown side by side always agree. With no distance both
+ * are empty strings and callers hide the pace.
  */
 export function paceText(elapsedS: number, metres: number): { perKm: string; perMi: string } {
+  if (!(metres > 0) || !Number.isFinite(elapsedS)) return { perKm: "", perMi: "" };
   const perKmS = Math.round(elapsedS / (metres / 1000));
   const perMiS = Math.round(perKmS * (METRES_PER_MILE / 1000));
   return { perKm: durationText(perKmS), perMi: durationText(perMiS) };

@@ -1,5 +1,6 @@
 import {
   badgeSentence,
+  FLAG_KEYS,
   badgeShort,
   flagCopy,
   fulfilmentItemText,
@@ -26,6 +27,21 @@ describe("flagCopy", () => {
     expect(flagCopy("too_few_points")).toBe("There are too few GPS points to check the route.");
     expect(flagCopy("approved")).toBe("Checked by a reviewer and counted.");
     expect(flagCopy("rejected")).toBe("Checked by a reviewer and left out.");
+  });
+
+  it("has exactly the server flag keys", () => {
+    expect([...FLAG_KEYS].sort()).toEqual(
+      [
+        "too_fast",
+        "teleport",
+        "gap",
+        "too_short",
+        "too_few_points",
+        "missing-selfie",
+        "approved",
+        "rejected",
+      ].sort(),
+    );
   });
 
   it("falls back for unknown flags", () => {

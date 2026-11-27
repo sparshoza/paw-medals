@@ -46,7 +46,10 @@ export function reanchor(
   });
 }
 
-/** Every nth point, first and last kept, never more than `max`. */
+/**
+ * Every nth point, first and last kept, never more than `max`. For drawing only: never
+ * apply it to points sent to the server, which validates the full track.
+ */
 export function simplify<T>(points: T[], max = 240): T[] {
   if (points.length <= max) return points.slice();
   const cap = Math.max(2, max);

@@ -40,6 +40,10 @@ describe("units", () => {
     expect(paceText(2024, 5000)).toEqual({ perKm: "6:45", perMi: "10:52" });
   });
 
+  it("returns empty pace for no distance", () => {
+    expect(paceText(100, 0)).toEqual({ perKm: "", perMi: "" });
+  });
+
   it("writes ordinals", () => {
     expect(ordinal(1)).toBe("1st");
     expect(ordinal(2)).toBe("2nd");

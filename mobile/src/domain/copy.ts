@@ -12,11 +12,15 @@ const FLAGS: Record<string, string> = {
   rejected: "Checked by a reviewer and left out.",
 };
 
+/** Keys match TrackFlag in domain/tracks.py, FLAG_MISSING_SELFIE in races/service.py and the admin decision flags. */
+export const FLAG_KEYS: readonly string[] = Object.keys(FLAGS);
+
 export function flagCopy(flag: string): string {
   return Object.hasOwn(FLAGS, flag) ? (FLAGS[flag] as string) : "This run needs a closer look.";
 }
 
-const PODIUM = /^podium-([a-z]+)-(\d)$/;
+// The server issues podium-<division|senior>-<1..3> and best-in-breed; there is no overall podium badge.
+const PODIUM = /^podium-(toy|small|medium|large|giant|senior)-([1-3])$/;
 
 export function badgeShort(badge: string, board: Board): string {
   if (badge === "best-in-breed") return "Best in breed";
