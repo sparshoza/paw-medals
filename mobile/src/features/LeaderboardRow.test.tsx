@@ -34,7 +34,7 @@ describe("LeaderboardRow", () => {
     await render(<LeaderboardRow entry={entry()} board="medium" />);
     expect(screen.getByLabelText(rowLabel(entry(), "medium"))).toBeOnTheScreen();
     expect(screen.getByText("Yours")).toBeOnTheScreen();
-    expect(screen.getByTestId("icon-paw")).toBeOnTheScreen();
+    expect(screen.getByTestId("icon-paw", { includeHiddenElements: true })).toBeOnTheScreen();
     expect(screen.getByText("4")).toBeOnTheScreen();
     expect(screen.getByText("33:44")).toBeOnTheScreen();
   });

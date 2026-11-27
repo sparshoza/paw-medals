@@ -10,6 +10,7 @@ import Animated, {
 import Svg, { Circle, G, Path } from "react-native-svg";
 import { fitToView, haversineM, simplify, type GeoPoint } from "../domain/geo";
 import { colour } from "../ui/tokens";
+import { decorativeSvg } from "./hidden";
 import { MedalGlyph } from "./MedalStamp";
 import { PawGlyph } from "./PawPrints";
 
@@ -153,7 +154,7 @@ function CurrentMarker({ x, y }: { x: number; y: number }) {
       aria-hidden
       style={[styles.marker, style]}
     >
-      <Svg width={MARKER} height={MARKER} viewBox="0 0 24 24">
+      <Svg width={MARKER} height={MARKER} viewBox="0 0 24 24" {...decorativeSvg()}>
         <Circle cx={12} cy={12} r={10} fill={colour.white} stroke={colour.navy} strokeWidth={2.5} />
         <G transform="translate(6 6) scale(0.5)">
           <PawGlyph fill={colour.navy} />

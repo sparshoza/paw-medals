@@ -1,6 +1,7 @@
 import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
 import type { Division } from "../domain/dogs";
 import { colour } from "../ui/tokens";
+import { decorativeSvg } from "./hidden";
 
 /** Body width, body height, leg length, head radius per division. Flat placeholder art. */
 const SHAPE: Record<Division, { bw: number; bh: number; leg: number; head: number }> = {
@@ -35,9 +36,7 @@ export function DogIllustration({
       width={size}
       height={size}
       viewBox="0 0 100 100"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      aria-hidden
+      {...decorativeSvg()}
     >
       <Rect width={100} height={100} fill={bg} />
       <G fill={ink}>

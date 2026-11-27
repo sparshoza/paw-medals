@@ -76,7 +76,7 @@ describe("StatusChip", () => {
   test("held renders text and the pause icon", async () => {
     await render(<StatusChip status="held" />);
     expect(screen.getByText("Held")).toBeTruthy();
-    expect(screen.getByTestId("icon-pause")).toBeTruthy();
+    expect(screen.getByTestId("icon-pause", { includeHiddenElements: true })).toBeTruthy();
   });
   test("heldForLook text", async () => {
     await render(<StatusChip status="heldForLook" />);

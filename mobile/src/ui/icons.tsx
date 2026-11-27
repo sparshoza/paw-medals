@@ -1,5 +1,6 @@
 import Svg, { Circle, Path } from "react-native-svg";
 import type { ReactNode } from "react";
+import { decorativeSvg } from "../art/hidden";
 
 export type IconProps = { size?: number; colour: string };
 
@@ -20,7 +21,7 @@ function Icon({
       strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
-      accessible={false}
+      {...decorativeSvg()}
     >
       {children}
     </Svg>

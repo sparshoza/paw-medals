@@ -1,3 +1,4 @@
+import { decorativeSvg } from "./hidden";
 import Svg, { Ellipse, G } from "react-native-svg";
 import { StyleSheet, View } from "react-native";
 import { colour } from "../ui/tokens";
@@ -35,7 +36,7 @@ export function PawPrints({ ground }: { ground: "navy" | "cobalt" }) {
       importantForAccessibility="no-hide-descendants"
       aria-hidden
     >
-      <Svg width="100%" height="100%" viewBox="0 0 342 400" preserveAspectRatio="xMidYMid slice">
+      <Svg width="100%" height="100%" viewBox="0 0 342 400" preserveAspectRatio="xMidYMid slice" {...decorativeSvg()}>
         {PRINTS.map((p) => (
           <G key={`${p.x}-${p.y}`} transform={`translate(${p.x} ${p.y}) rotate(${p.r}) scale(${p.s * 2})`}>
             <PawGlyph fill={fill} />
