@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useLocalSearchParams } from "expo-router";
-import { Text } from "react-native";
+import { Dimensions, StyleSheet, Text } from "react-native";
 import LiveRun from "../../app/runs/[runId]/live";
 import { config } from "../../src/config";
 import { FINISH_GATE_M } from "../../src/run/gps";
@@ -153,8 +153,30 @@ beforeEach(async () => {
   await AsyncStorage.clear();
 });
 
-const REPLAY_NOTE =
-  "Replaying a recorded synthetic walk about 80 times faster than real time. The timestamps sent keep the recorded spacing, so the server measures the recorded pace.";
+const REPLAY_NOTE = "Replaying a recorded synthetic walk about 80 times faster than real time.";
+
+/** The window size the screen reads through useWindowDimensions. */
+function windowOf(width: number, height: number) {
+  return jest.spyOn(Dimensions, "get").mockReturnValue({ width, height, scale: 1, fontScale: 1 });
+}
+
+describe("fits a short window", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("under 740 px tall the route drawing gives up 40 px of its floor", async () => {
+    windowOf(320, 700);
+    await open("replay");
+    await screen.findByText(REPLAY_NOTE);
+    expect(StyleSheet.flatten(screen.getByTestId("route-trace").props.style).minHeight).toBe(120);
+  });
+
+  test("a 844 px tall window keeps the 160 px floor", async () => {
+    windowOf(390, 844);
+    await open("replay");
+    await screen.findByText(REPLAY_NOTE);
+    expect(StyleSheet.flatten(screen.getByTestId("route-trace").props.style).minHeight).toBe(160);
+  });
+});
 
 describe("replay", () => {
   test("shows the header, the replay note, the clock and no End early", async () => {
