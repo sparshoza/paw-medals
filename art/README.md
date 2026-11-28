@@ -1,0 +1,3 @@
+# Art sources
+
+Every drawing in the app is an SVG in this folder. SVGs may use only svg, title, g, path, circle, ellipse, rect, line, polyline and polygon, with fill and stroke colours from the palette in `scripts/build_art.py`; no ids, gradients, filters, styles, text or images. Each needs a `viewBox` and a `<title>`, and dog drawings carry their ground patch as `data-patch="cx cy rx ry"` on the root. Rebuild everything with `python -m uv run python scripts/build_art.py` (it validates the SVGs, regenerates `mobile/src/art/drawings.ts` and any PNGs, and updates `manifest.json`); `--check` fails when anything is stale and `--only svg|ts|png` runs one stage.

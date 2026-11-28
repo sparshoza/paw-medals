@@ -8,6 +8,7 @@ import { MedalStamp } from "./MedalStamp";
 import { PawPrints } from "./PawPrints";
 import { RouteTrace } from "./RouteTrace";
 import { StampRoute } from "./StampRoute";
+import { SvgArt } from "./SvgArt";
 import { TapedPhoto } from "./TapedPhoto";
 import { colour } from "../ui/tokens";
 import { ownerProp } from "../../test/webProps";
@@ -121,5 +122,20 @@ describe("decorative art", () => {
     );
     expect(screen.getByTestId("dog-small", { hidden: true })).toBeTruthy();
     expect(screen.getByLabelText("November 5K Medal")).toBeTruthy();
+  });
+});
+
+describe("SvgArt", () => {
+  test("a drawing without a label is hidden from assistive tech", async () => {
+    await render(<SvgArt name="dogs/medium" size={120} />);
+    expect(screen.queryByRole("image")).toBeNull();
+    const root = screen.root;
+    expect(root?.props.accessibilityElementsHidden).toBe(true);
+    expect(root?.props.importantForAccessibility).toBe("no-hide-descendants");
+  });
+
+  test("a labelled drawing is one image with that label", async () => {
+    await render(<SvgArt name="dogs/medium" size={120} label="Biscuit, a medium dog" />);
+    expect(screen.getByRole("image", { name: "Biscuit, a medium dog" })).toBeTruthy();
   });
 });
