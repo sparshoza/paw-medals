@@ -190,3 +190,84 @@ def test_drawings_ts_carries_only_folders_rendered_through_svgxml() -> None:
 
 def test_bronze_is_in_the_palette() -> None:
     assert "#BC6C3C" in build_art.ALLOWED_COLOURS
+
+
+ASSETS = ROOT / "mobile" / "assets"
+# SHA-256 of the Expo template icons these assets replaced.
+EXPO_TEMPLATE_HASHES = {
+    "android-icon-background.png": "fb139c2dee362ebf2070e23b96da6fc0d43f8492de38b8af1fd7223e19b5861d",  # noqa: E501
+    "android-icon-foreground.png": "9e3d0315a33c6799de601dd34cd8bf8cc3a8d16f3bf75592baec2ceb7240b391",  # noqa: E501
+    "android-icon-monochrome.png": "6371fc2c12e33ad2215a86c281db3d682a81bebe7c957a842c13b8bf00cceb83",  # noqa: E501
+    "favicon.png": "a4e030697a7571b3e95d31860e4da55d2f98e5e861e2b55e414f45a8556828ba",  # noqa: E501
+    "icon.png": "119462bb78eb240a65c869fc067ee599639b3cb5a41953f25c07b17d2a8c7e0f",  # noqa: E501
+    "splash-icon.png": "5f4c0a732b6325bf4071d9124d2ae67e037cb24fcc9c482ef82bea742109a3b8",  # noqa: E501
+}
+BRAND_SIZES = {
+    "icon.png": 1024,
+    "android-icon-foreground.png": 1024,
+    "android-icon-background.png": 1024,
+    "android-icon-monochrome.png": 1024,
+    "splash-icon.png": 1024,
+    "favicon.png": 48,
+}
+
+
+def test_brand_assets() -> None:
+    import hashlib
+    import json
+
+    for name, size in BRAND_SIZES.items():
+        path = ASSETS / name
+        assert path.exists(), name
+        with Image.open(path) as im:
+            assert im.size == (size, size), name
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        assert digest != EXPO_TEMPLATE_HASHES[name], f"{name} is still the Expo template"
+    expo = json.loads((ROOT / "mobile" / "app.json").read_text(encoding="utf-8"))["expo"]
+    adaptive = expo["android"]["adaptiveIcon"]
+    assert adaptive["backgroundColor"] == "#3657E8"
+    assert adaptive["foregroundImage"] == "./assets/android-icon-foreground.png"
+    assert adaptive["backgroundImage"] == "./assets/android-icon-background.png"
+    assert adaptive["monochromeImage"] == "./assets/android-icon-monochrome.png"
+    assert expo["icon"] == "./assets/icon.png"
+    assert expo["web"]["favicon"] == "./assets/favicon.png"
+    splash = [p for p in expo["plugins"] if isinstance(p, list) and p[0] == "expo-splash-screen"]
+    assert splash, "expo-splash-screen plugin missing"
+    assert splash[0][1]["image"] == "./assets/splash-icon.png"
+    assert splash[0][1]["backgroundColor"] == "#1C1F3B"
+    assert splash[0][1]["imageWidth"] == 200
+
+
+def test_brand_rasters_come_from_brand_svgs() -> None:
+    by_out = {o.name: r for r in build_art.RASTERS for o in r.outs}
+    for name in BRAND_SIZES:
+        assert name in by_out, name
+        assert by_out[name].src.startswith("brand/")
+    assert by_out["android-icon-background.png"].background == "#3657E8"
+    assert by_out["icon.png"].background == "#3657E8"
+    assert by_out["android-icon-foreground.png"].background is None
+    assert by_out["android-icon-monochrome.png"].background is None
+    assert by_out["splash-icon.png"].background is None
+    assert by_out["favicon.png"].background is None  # rounded corners stay transparent
+    assert build_art.in_drawings("brand/icon") is False
+
+
+def test_adaptive_foreground_sits_in_the_android_safe_zone() -> None:
+    with Image.open(ASSETS / "android-icon-foreground.png") as im:
+        assert im.mode == "RGBA"
+        alpha = im.getchannel("A")
+        w, h = im.size
+        cx, cy, radius = w / 2, h / 2, 676 / 2
+        px = alpha.load()
+        assert px is not None
+        outside = 0
+        inside = 0
+        for y in range(h):
+            for x in range(w):
+                if px[x, y] > 0:
+                    if (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > radius**2:
+                        outside += 1
+                    else:
+                        inside += 1
+        assert inside > 0, "foreground is empty"
+        assert outside == 0, f"{outside} visible pixels fall outside the 676 px safe circle"

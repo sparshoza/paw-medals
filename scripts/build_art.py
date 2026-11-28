@@ -70,6 +70,36 @@ RASTERS: list[Raster] = [
     for n, bg in _SELFIE_BACKGROUNDS.items()
 ]
 
+_ASSETS = ROOT / "mobile" / "assets"
+_COBALT = "#3657E8"
+RASTERS += [
+    Raster("brand/icon.svg", [_ASSETS / "icon.png"], 1024, 1024, _COBALT),
+    Raster(
+        "brand/adaptive-foreground.svg",
+        [_ASSETS / "android-icon-foreground.png"],
+        1024,
+        1024,
+        None,
+    ),
+    Raster(
+        "brand/adaptive-background.svg",
+        [_ASSETS / "android-icon-background.png"],
+        1024,
+        1024,
+        _COBALT,
+    ),
+    Raster(
+        "brand/adaptive-monochrome.svg",
+        [_ASSETS / "android-icon-monochrome.png"],
+        1024,
+        1024,
+        None,
+    ),
+    Raster("brand/splash.svg", [_ASSETS / "splash-icon.png"], 1024, 1024, None),
+    # Transparent so the favicon's rounded corners stay transparent.
+    Raster("brand/favicon.svg", [_ASSETS / "favicon.png"], 48, 48, None),
+]
+
 
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]

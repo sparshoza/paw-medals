@@ -1,15 +1,27 @@
 {
   "rasters": {
+    "mobile/assets/android-icon-background.png": "2684f85586278315beff4fb85c78867780e8e582ea3a8ed51ea2c917fd7729ed",
+    "mobile/assets/android-icon-foreground.png": "1e92097b5632fdb29e7b47b4bf2c51f8df4fe2c5001f7b7384bf76d8a8c839d6",
+    "mobile/assets/android-icon-monochrome.png": "0fde56e17d1a1144dbb8dd866e6912e35a8ec2a00b22ca1c41e13d4e38146593",
     "mobile/assets/demo-selfies/walk-1.png": "f3603ea082e11d029017c0f6ed4674c490f434f72030d52a63a8a53eb04426c0",
     "mobile/assets/demo-selfies/walk-2.png": "c62dd2c142ede253eeee69a30e2672c8dbde33be01ba01576f1ac4496c6c76fb",
     "mobile/assets/demo-selfies/walk-3.png": "2c88c5abdfe439ce25a9de124bbb6ebd9c8d92fff743e43d91b4e5c1c3f8e89e",
     "mobile/assets/demo-selfies/walk-4.png": "2c08bf0dfa443106034ac65be8c1d42c41948db1cc8c38e169a6417e87ae9b89",
+    "mobile/assets/favicon.png": "6c857e350ad539cca69b95d001a2fedd72e0ec7afdd295c13695c3b16d66cdd4",
+    "mobile/assets/icon.png": "6f742cee330f4cc6db2c3e012243628c6480cf8ab3bec76227d79a3ff93666f0",
+    "mobile/assets/splash-icon.png": "a50e1804c6dccd270417ce842859d9f70265b4e0dde9737a7ba4d55be52083d2",
     "src/paw_medals/seed/selfies/walk-1.png": "f3603ea082e11d029017c0f6ed4674c490f434f72030d52a63a8a53eb04426c0",
     "src/paw_medals/seed/selfies/walk-2.png": "c62dd2c142ede253eeee69a30e2672c8dbde33be01ba01576f1ac4496c6c76fb",
     "src/paw_medals/seed/selfies/walk-3.png": "2c88c5abdfe439ce25a9de124bbb6ebd9c8d92fff743e43d91b4e5c1c3f8e89e",
     "src/paw_medals/seed/selfies/walk-4.png": "2c08bf0dfa443106034ac65be8c1d42c41948db1cc8c38e169a6417e87ae9b89"
   },
   "sources": {
+    "brand/adaptive-background.svg": "98b056a049dc255abc722975c35e524c956f39fb2863e41a44dd7a2e077f38e8",
+    "brand/adaptive-foreground.svg": "daabe45881d086e6c1aef38c7534cb74a1f1cc329c2dbee9baa1dde3f1e81eba",
+    "brand/adaptive-monochrome.svg": "243d46f65000e9bb9dbf2533cbf0ce4e400e277cb51e4b91510741d26ec3a8d6",
+    "brand/favicon.svg": "e2a725fbd2926e977c96f5239e895e5167c04a3167bdc8dbb64f6b93ea148da6",
+    "brand/icon.svg": "85b0106e2dd15360909a53c35fe67086daaa320f34325042d5e47e066fd7bd3e",
+    "brand/splash.svg": "aecfdf0fa3fe11e4095fc73e9ef692da9de1028513d71efeec751787df6165b5",
     "dogs/giant-senior.svg": "07cd8716be07aa17ea271b7386935248db8079e087a93fed97b29b77ae712b02",
     "dogs/giant.svg": "982799dfee8313412de5fc54f688c92670ee87fbe166a3b7f60dc07a696461e6",
     "dogs/large-senior.svg": "1af6aa0f845ea3fef82a7a9b3411a364a4ead528d3ae4332b12e9859ed8e6f9e",
