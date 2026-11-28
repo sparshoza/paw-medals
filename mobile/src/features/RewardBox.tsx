@@ -223,30 +223,26 @@ export function RewardBox(props: Props) {
 
       {note ? <InlineNotice kind={note.kind}>{note.text}</InlineNotice> : null}
 
-      {/* On a run result "See the leaderboard" is the one primary, so both shares are secondary
-          and sit side by side; on the challenge reward box sharing the photo is the primary. */}
-      <View style={challenge ? styles.buttons : styles.shareRow}>
-        <View style={challenge ? undefined : styles.shareItem}>
-          <Button
-            kind={challenge ? "primary" : "secondary"}
-            label="Share the photo"
-            pendingLabel="Sharing"
-            pending={sharing === "print"}
-            disabled={print.status !== "ready" || sharing !== null}
-            onPress={() => void share("print", printPath, printUri, `${dog}-finish-photo.png`)}
-          />
-        </View>
+      {/* Sharing the photo is the growth action, so it is the one filled button, here and on the
+          run result. The shares stack full width at every width, so no label wraps beside another. */}
+      <View testID="share-buttons" style={challenge ? styles.buttons : styles.shareStack}>
+        <Button
+          kind="primary"
+          label="Share the photo"
+          pendingLabel="Sharing"
+          pending={sharing === "print"}
+          disabled={print.status !== "ready" || sharing !== null}
+          onPress={() => void share("print", printPath, printUri, `${dog}-finish-photo.png`)}
+        />
         {secondReady ? (
-          <View style={challenge ? undefined : styles.shareItem}>
-            <Button
-              kind="secondary"
-              label={secondLabel}
-              pendingLabel="Sharing"
-              pending={sharing === "second"}
-              disabled={sharing !== null}
-              onPress={() => void share("second", secondPath, secondUri, secondFile)}
-            />
-          </View>
+          <Button
+            kind="secondary"
+            label={secondLabel}
+            pendingLabel="Sharing"
+            pending={sharing === "second"}
+            disabled={sharing !== null}
+            onPress={() => void share("second", secondPath, secondUri, secondFile)}
+          />
         ) : null}
       </View>
       {web && print.status === "ready" ? (
@@ -275,7 +271,5 @@ const styles = StyleSheet.create({
   link: { minHeight: size.touch, justifyContent: "center", alignSelf: "flex-start" },
   underline: { textDecorationLine: "underline" },
   buttons: { gap: space.s12 },
-  shareRow: { flexDirection: "row", flexWrap: "wrap", gap: space.s12 },
-  // Two across from about 340 px, stacked below that (320 wide screens).
-  shareItem: { flexGrow: 1, flexBasis: 150 },
+  shareStack: { gap: space.s8 },
 });

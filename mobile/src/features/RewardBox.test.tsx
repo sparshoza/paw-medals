@@ -147,6 +147,23 @@ test("race box: a podium print adds its item and share button", async () => {
   expect(screen.getByRole("button", { name: "Share the podium print" })).toBeTruthy();
 });
 
+test("race box: sharing the photo is the filled primary, the podium print an outline, stacked 8 px apart", async () => {
+  const api = fakeApi({ "GET /api/v1/runs/:id/print.png": png, "GET /api/v1/runs/:id/podium.png": png });
+  await show(api, podiumRace);
+  await screen.findByText("Podium print");
+  const photo = StyleSheet.flatten(screen.getByRole("button", { name: "Share the photo" }).props.style);
+  const podium = StyleSheet.flatten(screen.getByRole("button", { name: "Share the podium print" }).props.style);
+  expect(photo.borderWidth).toBe(0);
+  expect(photo.backgroundColor).not.toBe("transparent");
+  expect(photo.minHeight).toBe(56);
+  expect(podium.borderWidth).toBe(1.5);
+  expect(podium.minHeight).toBe(48);
+  // Full width at every width, so a long label never wraps beside a short one.
+  const row = StyleSheet.flatten(screen.getByTestId("share-buttons").props.style);
+  expect(row.flexDirection ?? "column").toBe("column");
+  expect(row.gap).toBe(8);
+});
+
 test("reward-unavailable on the print shows the missing-print line with a retry", async () => {
   let tries = 0;
   const api = fakeApi({
