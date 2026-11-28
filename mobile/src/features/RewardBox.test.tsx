@@ -108,6 +108,8 @@ test("challenge buttons: share the photo, share the card, save on web", async ()
   await screen.findByLabelText(PRINT_ALT);
   expect(screen.getByRole("button", { name: "Share the card" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+  // Save keeps an empty line under it for its reason, so nothing shifts while a share runs.
+  expect(screen.getByTestId("button-reason-slot")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Share the photo" }));
   expect(shareImage).toHaveBeenCalledWith({
     path: `/api/v1/enrollments/${ENR}/reward/print.png`,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { isWeb } from "../platform";
 import { Pressable, StyleSheet, View, type PressableStateCallbackType } from "react-native";
 import Animated from "react-native-reanimated";
@@ -21,6 +21,12 @@ type Props = {
   tall?: boolean;
   /** A text button in a list of links sits on the gutter instead of centred in the row. */
   align?: "center" | "start";
+  /**
+   * The disabled reason goes below the button in a 20 px line that is always there (empty while
+   * the button works), so nothing moves when it is disabled. Not for pinned action areas, where
+   * below would be the screen edge.
+   */
+  reasonBelow?: boolean;
 };
 
 type Look = { bg: string; fg: string; deeper: string; border?: string; underline?: boolean };
@@ -80,6 +86,7 @@ export function Button({
   onPress,
   tall,
   align = "center",
+  reasonBelow = false,
 }: Props) {
   const { surface, card } = useSurface();
   const press = usePressFeedback();
@@ -89,6 +96,8 @@ export function Button({
   const height = (tall ?? kind === "primary") ? size.buttonPrimary : size.button;
   const shownLabel = pending && pendingLabel ? pendingLabel : label;
   const muted = surfaceText(surface).muted;
+  const reasonId = `button-reason-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const showReason = disabled && !pending && !!disabledReason;
 
   const pressableStyle = (state: PressableStateCallbackType) => {
     const hovered = (state as { hovered?: boolean }).hovered === true;
@@ -112,24 +121,29 @@ export function Button({
     ];
   };
 
-  // The reason sits above the button: in a pinned action area, below would be the screen edge.
-  const reason =
-    disabled && !pending && disabledReason ? (
-      <View style={styles.reason}>
-        <AppText variant="small" style={{ color: muted }}>
-          {disabledReason}
-        </AppText>
-      </View>
-    ) : null;
+  // By default the reason sits above the button: in a pinned action area, below would be the
+  // screen edge. Either way it is linked to the button for screen readers.
+  const reasonText = showReason ? (
+    <AppText variant="small" style={{ color: muted }} nativeID={reasonId}>
+      {disabledReason}
+    </AppText>
+  ) : null;
+  const reasonAbove = !reasonBelow && reasonText ? <View style={styles.reason}>{reasonText}</View> : null;
+  const reasonSlot = reasonBelow ? (
+    <View testID="button-reason-slot" style={styles.reasonSlot}>
+      {reasonText}
+    </View>
+  ) : null;
 
   return (
     <View>
-      {reason}
+      {reasonAbove}
       <Animated.View style={press.style}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={shownLabel}
           accessibilityState={{ disabled: inactive, busy: pending }}
+          aria-describedby={showReason ? reasonId : undefined}
           disabled={inactive}
           onPress={onPress}
           onPressIn={press.onPressIn}
@@ -150,6 +164,7 @@ export function Button({
           </AppText>
         </Pressable>
       </Animated.View>
+      {reasonSlot}
     </View>
   );
 }
@@ -163,4 +178,5 @@ const styles = StyleSheet.create({
   },
   start: { alignItems: "flex-start", paddingHorizontal: 0, alignSelf: "flex-start" },
   reason: { marginBottom: space.s8 },
+  reasonSlot: { height: space.s20, marginTop: space.s4 },
 });

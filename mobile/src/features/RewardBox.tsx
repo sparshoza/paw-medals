@@ -253,6 +253,7 @@ export function RewardBox(props: Props) {
           pending={sharing === "save"}
           disabled={sharing !== null}
           disabledReason="Saving waits for the share to finish."
+          reasonBelow
           onPress={() => void save()}
         />
       ) : null}
