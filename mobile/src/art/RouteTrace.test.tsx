@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { withTiming } from "react-native-reanimated";
 import good5k from "../data/tracks/good_5k.json";
 import type { GeoPoint } from "../domain/geo";
@@ -65,4 +66,15 @@ describe("RouteTrace current marker", () => {
     await layout();
     expect(screen.queryByTestId("current-marker", { hidden: true })).toBeNull();
   });
+});
+
+test("fit mode starts from a zero basis, so the drawing it already holds never stops it shrinking", async () => {
+  // A flex basis of 0% resolves to the content height inside a scroll view on the web, so the
+  // drawing sized for a taller box kept the screen 8 px too tall when the bottom button grew.
+  await render(<RouteTrace points={first} ground="navy" view="live" distanceM={0} fit fitMinHeight={120} />);
+  const flat = StyleSheet.flatten(screen.getByTestId("route-trace").props.style);
+  expect(flat.flexBasis).toBe(0);
+  expect(flat.flexGrow).toBe(1);
+  expect(flat.overflow).toBe("hidden");
+  expect(flat.minHeight).toBe(120);
 });

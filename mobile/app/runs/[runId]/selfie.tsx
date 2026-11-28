@@ -4,9 +4,10 @@ import { router, Stack, useLocalSearchParams, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { problemMessage } from "../../../src/api/messages";
 import { asProblem, unwrap } from "../../../src/api/problem";
-import { qk, runsQuery } from "../../../src/api/queries";
+import { qk, runsQuery, useRun } from "../../../src/api/queries";
 import type { components } from "../../../src/api/schema";
 import { config } from "../../../src/config";
+import type { Division } from "../../../src/domain/dogs";
 import { SelfieStep } from "../../../src/features/SelfieStep";
 import { isWeb } from "../../../src/platform";
 import { loadRun, saveRun, type RunState } from "../../../src/run/runStore";
@@ -60,6 +61,8 @@ export default function RunSelfie() {
   const kind = rawKind === "finish" ? "finish" : "start";
   const api = useApi();
   const client = useQueryClient();
+  // The demo attaches a picture of a dog of the run's own division.
+  const division = useRun(runId).data?.division as Division | undefined;
   const finishing = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState<(() => void) | null>(null);
@@ -134,6 +137,7 @@ export default function RunSelfie() {
         <SelfieStep
           kind={kind}
           target={{ runId }}
+          division={division}
           onAttached={() => void attached()}
           onClosed={() => router.replace(result)}
         />

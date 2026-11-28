@@ -33,6 +33,34 @@ describe("Button", () => {
     expect(screen.getByText("Pick a dog first")).toBeTruthy();
   });
 
+  test("a reason below the button keeps a 20 px slot, empty while the button works", async () => {
+    await render(<Button kind="text" label="Save" reasonBelow disabledReason="Saving waits." onPress={jest.fn()} />);
+    const slot = screen.getByTestId("button-reason-slot");
+    expect(StyleSheet.flatten(slot.props.style).height).toBe(20);
+    expect(screen.queryByText("Saving waits.")).toBeNull();
+  });
+
+  test("a reason below sits after the button, in the same slot, and describes the button", async () => {
+    mockWeb = true;
+    await render(<Button kind="text" label="Save" reasonBelow disabled disabledReason="Saving waits." onPress={jest.fn()} />);
+    mockWeb = false;
+    const slot = screen.getByTestId("button-reason-slot");
+    const reason = screen.getByText("Saving waits.");
+    expect(slot).toContainElement(reason);
+    const button = screen.getByRole("button", { name: "Save" });
+    const host = button.parent?.parent;
+    const kids = host?.children ?? [];
+    expect(kids.indexOf(slot as never)).toBeGreaterThan(0);
+    const id = ownerProp(button, "aria-describedby");
+    expect(typeof id).toBe("string");
+    expect(ownerProp(reason, "nativeID") ?? reason.props.nativeID).toBe(id);
+  });
+
+  test("every label is centred, so a label that wraps stays centred", async () => {
+    await render(<Button kind="primary" label="Go" onPress={jest.fn()} />);
+    expect(StyleSheet.flatten(screen.getByText("Go").props.style).textAlign).toBe("center");
+  });
+
   test("press fires onPress", async () => {
     const onPress = jest.fn();
     await render(<Button kind="secondary" label="Go" onPress={onPress} />);

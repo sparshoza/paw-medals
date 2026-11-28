@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BackHandler, StyleSheet, View } from "react-native";
+import { BackHandler, StyleSheet, useWindowDimensions, View } from "react-native";
 import { router, Stack, useLocalSearchParams, type Href } from "expo-router";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useDogs, useRuns } from "../../../src/api/queries";
@@ -26,10 +26,10 @@ import { Sheet } from "../../../src/ui/Sheet";
 import { space } from "../../../src/ui/tokens";
 
 const FINISH_LABEL = "Take the finish selfie";
-// Brief 4.14, adjusted to what the replay does: timestamps are moved to the run's start and keep
-// the recorded spacing (they are not the original clock times).
-const REPLAY_NOTE =
-  "Replaying a recorded synthetic walk about 80 times faster than real time. The timestamps sent keep the recorded spacing, so the server measures the recorded pace.";
+// Brief 4.14, cut to one sentence so the screen fits 320 by 700 without scrolling.
+const REPLAY_NOTE = "Replaying a recorded synthetic walk about 80 times faster than real time.";
+/** Below this window height the route drawing's floor drops by 40 px. */
+const SHORT_WINDOW = 740;
 const KEEP_OPEN =
   "Keep Paw Medals open during the run. If the phone sleeps for over a minute, the run is held for review.";
 const GPS_LOOKING = "Looking for GPS. A gap longer than a minute holds the run for review.";
@@ -95,6 +95,7 @@ function LiveFrame(props: {
 }) {
   const { header, elapsedS, distanceM, points, accepted, note, notices, action } = props;
   useKilometreAnnouncer(distanceM);
+  const { height } = useWindowDimensions();
   const pace = paceText(elapsedS, distanceM);
 
   // A swipe or the back button would drop tracking without a word: "Pause and leave" is the exit.
@@ -108,7 +109,7 @@ function LiveFrame(props: {
     <>
       <Stack.Screen options={{ gestureEnabled: false }} />
       {/* Built to fit one phone screen: the route drawing takes whatever height is left and
-          shrinks to 160 px before anything scrolls. */}
+          shrinks to 160 px (120 px on a window under 740 px tall) before anything scrolls. */}
       <Screen
         ground="navy"
         fill
@@ -140,7 +141,14 @@ function LiveFrame(props: {
             ) : null}
           </View>
         </View>
-        <RouteTrace points={points} ground="navy" view="live" distanceM={distanceM} fit />
+        <RouteTrace
+          points={points}
+          ground="navy"
+          view="live"
+          distanceM={distanceM}
+          fit
+          fitMinHeight={height < SHORT_WINDOW ? 120 : 160}
+        />
         <KilometreStrip metres={distanceM} ground="navy" />
         <AppText variant="small" colour="onNavyMuted">
           {`${pointsText(accepted)} accepted by the server`}

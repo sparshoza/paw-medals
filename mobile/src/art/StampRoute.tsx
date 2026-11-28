@@ -1,6 +1,6 @@
 import Svg, { G, Path, Circle } from "react-native-svg";
 import { colour } from "../ui/tokens";
-import { labelledSvg } from "./hidden";
+import { decorativeSvg, labelledSvg } from "./hidden";
 import { PawGlyph } from "./PawPrints";
 import { MedalGlyph } from "./MedalStamp";
 
@@ -12,6 +12,27 @@ type Props = {
   /** The card it sits on. On cobalt the route is yellow and the rings white, drawn on the card itself. */
   ground?: "marigold" | "cobalt";
 };
+
+/** One earned stamp, a disc of radius 9 centred on 0,0 with a paw in it. */
+function EarnedStamp({ onCobalt = false, testID }: { onCobalt?: boolean; testID?: string }) {
+  return (
+    <>
+      <Circle testID={testID} r={9} fill={onCobalt ? colour.white : colour.navy} />
+      <G transform="translate(-6 -6) scale(0.5)">
+        <PawGlyph fill={onCobalt ? colour.cobalt : colour.marigold} />
+      </G>
+    </>
+  );
+}
+
+/** The navy paw stamp of the route on its own, for a stamp just earned. Decorative: words say it. */
+export function PawStamp({ size }: { size: number }) {
+  return (
+    <Svg testID="paw-stamp" width={size} height={size} viewBox="-9 -9 18 18" {...decorativeSvg()}>
+      <EarnedStamp testID="paw-stamp-disc" />
+    </Svg>
+  );
+}
 
 const VIEW = { card: { w: 314, h: 96 }, large: { w: 342, h: 130 } } as const;
 
@@ -46,10 +67,7 @@ export function StampRoute({ earned, total, finished, size, ground = "marigold" 
       {stamps.map((s) =>
         s.i < earned ? (
           <G key={s.i} testID="stamp-earned" transform={`translate(${s.x} ${s.y})`}>
-            <Circle r={9} fill={onCobalt ? colour.white : colour.navy} />
-            <G transform="translate(-6 -6) scale(0.5)">
-              <PawGlyph fill={onCobalt ? colour.cobalt : colour.marigold} />
-            </G>
+            <EarnedStamp onCobalt={onCobalt} />
           </G>
         ) : (
           <Circle key={s.i} testID="stamp-empty" cx={s.x} cy={s.y} r={8} fill={ring.fill} stroke={ring.stroke} strokeWidth={2} />

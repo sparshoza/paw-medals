@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { Dimensions, Text } from "react-native";
 import Index from "../../app/index";
 import About from "../../app/about";
 import { config } from "../../src/config";
@@ -87,6 +87,17 @@ describe("landing", () => {
     await waitFor(() => expect(r.getPathname()).toBe("/home"));
     expect(sessionCalls(inner)).toHaveLength(1);
     expect(JSON.parse((await AsyncStorage.getItem("session")) ?? "{}").token).toBe("fresh-token");
+  });
+
+  test("under 360 px wide the start button says Start the demo, so it stays on one line", async () => {
+    jest.spyOn(Dimensions, "get").mockReturnValue({ width: 320, height: 700, scale: 1, fontScale: 1 });
+    try {
+      await renderScreen(routes, { initialUrl: "/", session: null, api: api() });
+      expect(await screen.findByRole("button", { name: "Start the demo" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Start the demo with Biscuit" })).toBeNull();
+    } finally {
+      jest.restoreAllMocks();
+    }
   });
 
   test("Add your own dog instead lands on the add a dog page", async () => {

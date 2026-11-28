@@ -91,7 +91,9 @@ export default function Landing() {
   const idle = busy === null && ready && !blocked;
   const startLabel = session
     ? "Pick up where you left off"
-    : "Start the demo with Biscuit";
+    : width < 360
+      ? "Start the demo"
+      : "Start the demo with Biscuit";
 
   const hero = (
     <ColourCard variant="cobalt">
@@ -100,7 +102,7 @@ export default function Landing() {
           <View>
             <DogIllustration division="medium" size={118} ground="marigold" />
             <View style={styles.medal} {...HIDDEN}>
-              <MedalStamp size={44} finished />
+              <MedalStamp size={44} />
             </View>
           </View>
         </TapedPhoto>

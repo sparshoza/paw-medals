@@ -269,8 +269,9 @@ export default function RunResult() {
       ) : (
         <Placeholder />
       )}
+      {/* After the reward box's shares and Save: outlines, so sharing the photo stays the one fill. */}
       <View style={styles.buttons}>
-        {seeBoard}
+        <Button kind="secondary" label="See the leaderboard" onPress={() => router.push(leaderboardHref(slug))} />
         {config.demoMode ? (
           <Button
             kind="secondary"

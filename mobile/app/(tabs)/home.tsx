@@ -9,7 +9,7 @@ import { DemoGuide } from "../../src/features/DemoGuide";
 import { DogChip } from "../../src/features/DogChip";
 import { DogSwitcher } from "../../src/features/DogSwitcher";
 import { RaceCard } from "../../src/features/RaceCard";
-import { StampCard } from "../../src/features/StampCard";
+import { openEnrollment, StampCard } from "../../src/features/StampCard";
 import { useActiveDog } from "../../src/features/useActiveDog";
 import { useResumeRun } from "../../src/features/useResumeRun";
 import { useSession } from "../../src/session/session";
@@ -28,16 +28,6 @@ type Enrollment = components["schemas"]["EnrollmentSummary"];
 
 function fraction(e: Enrollment): number {
   return e.goal_m > 0 ? e.progress_m / e.goal_m : 0;
-}
-
-function openEnrollment(e: Enrollment) {
-  if (e.finished_at !== null) {
-    router.push({ pathname: "/enrollments/[enrollmentId]/reward", params: { enrollmentId: e.id } });
-  } else if (e.progress_m >= e.goal_m) {
-    router.push({ pathname: "/enrollments/[enrollmentId]/finish", params: { enrollmentId: e.id } });
-  } else {
-    router.push({ pathname: "/enrollments/[enrollmentId]", params: { enrollmentId: e.id } });
-  }
 }
 
 function Stamps({ dog }: { dog: DogOut }) {

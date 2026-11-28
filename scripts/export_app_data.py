@@ -16,7 +16,7 @@ from paw_medals.main import create_app
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "mobile"
 TRACK_NAMES = ("good_5k", "teleport", "too_fast", "gap", "short", "sparse")
-SELFIE_COUNT = 4
+SELFIE_COUNT = 5
 
 
 def parse_benchmark(text: str) -> dict[str, object]:

@@ -1,6 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import FinishChallenge from "../../app/enrollments/[enrollmentId]/finish";
+import { pressDemoPhoto } from "../demoPhoto";
 import { fakeApi, problemResponse } from "../fakeApi";
 import { biscuit, personaEnrollment, session } from "../fixtures";
 import { renderScreen } from "../render";
@@ -10,6 +11,9 @@ jest.mock("../../src/config", () => ({
   config: new Proxy({}, { get: (_t, k) => (k === "demoMode" ? true : "") }),
 }));
 
+/** jest-expo turns a bundled image into { testUri } with its path. */
+const fileOf = (el: { props: { source?: unknown } }) =>
+  String((el.props.source as { testUri: string }).testUri).split("/").pop();
 const live = { ...session, expiresAt: "2099-01-01T00:00:00Z" };
 const ENR = personaEnrollment.id;
 const SELFIE = { selfie_id: "66666666-6666-4666-8666-666666666666", taken_at: "2026-11-28T14:00:00Z" };
@@ -31,7 +35,7 @@ function apiWith(finish: () => unknown) {
 }
 
 async function attachAndFinish() {
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   await fireEvent.press(await screen.findByRole("button", { name: "Finish the challenge" }));
 }
@@ -45,7 +49,14 @@ test("shows the heading and posts the finish with the selfie id", async () => {
   // The selfie line is plain text under the one heading.
   expect(screen.queryByRole("header", { name: "And one at the finish. This one gets framed." })).toBeNull();
   expect(screen.getByText("And one at the finish. This one gets framed.")).toBeTruthy();
-  await attachAndFinish();
+  // Biscuit is medium: the top of the fan and the attached frame are the medium selfie.
+  const fan = screen.getAllByTestId("demo-photo", { includeHiddenElements: true });
+  expect(fileOf(fan[fan.length - 1]!)).toBe("walk-1.png");
+  await pressDemoPhoto();
+  await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("Finish photo attached")).toBeTruthy();
+  expect(fileOf(screen.getByTestId("attached-photo", { includeHiddenElements: true }))).toBe("walk-1.png");
+  await fireEvent.press(await screen.findByRole("button", { name: "Finish the challenge" }));
   expect(await screen.findByText("Reward page")).toBeTruthy();
   const post = api.calls.find((c) => c.path === `/api/v1/enrollments/${ENR}/finish`);
   expect(post?.body).toEqual({ selfie_id: SELFIE.selfie_id });

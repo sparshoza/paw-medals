@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { components } from "../api/schema";
 import { StampRoute } from "../art/StampRoute";
@@ -25,6 +26,28 @@ function goalText(goalM: number): string {
 function caption(left: number, finished: boolean): string {
   if (finished || left <= 0) return "Every stamp is yours";
   return `${left} ${left === 1 ? "stamp" : "stamps"} to your medal`;
+}
+
+/**
+ * The challenge a dog is walking now: the unfinished enrollment closest to its goal (Home lists
+ * them in the same order). `undefined` when the dog has none running.
+ */
+export function activeEnrollment(list: EnrollmentSummary[] | undefined, dogId: string): EnrollmentSummary | undefined {
+  const share = (e: EnrollmentSummary) => (e.goal_m > 0 ? e.progress_m / e.goal_m : 0);
+  return (list ?? [])
+    .filter((e) => e.dog_id === dogId && e.finished_at === null)
+    .sort((a, b) => share(b) - share(a))[0];
+}
+
+/** Where a stamp card goes: the reward box once finished, the finish selfie at the goal, else the challenge. */
+export function openEnrollment(e: EnrollmentSummary) {
+  if (e.finished_at !== null) {
+    router.push({ pathname: "/enrollments/[enrollmentId]/reward", params: { enrollmentId: e.id } });
+  } else if (e.progress_m >= e.goal_m) {
+    router.push({ pathname: "/enrollments/[enrollmentId]/finish", params: { enrollmentId: e.id } });
+  } else {
+    router.push({ pathname: "/enrollments/[enrollmentId]", params: { enrollmentId: e.id } });
+  }
 }
 
 /** The marigold card: everything on it is navy. */

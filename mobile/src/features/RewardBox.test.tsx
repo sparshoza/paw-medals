@@ -108,6 +108,8 @@ test("challenge buttons: share the photo, share the card, save on web", async ()
   await screen.findByLabelText(PRINT_ALT);
   expect(screen.getByRole("button", { name: "Share the card" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+  // Save keeps an empty line under it for its reason, so nothing shifts while a share runs.
+  expect(screen.getByTestId("button-reason-slot")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Share the photo" }));
   expect(shareImage).toHaveBeenCalledWith({
     path: `/api/v1/enrollments/${ENR}/reward/print.png`,
@@ -145,6 +147,37 @@ test("race box: a podium print adds its item and share button", async () => {
   await show(api, podiumRace);
   expect(await screen.findByText("Podium print")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Share the podium print" })).toBeTruthy();
+});
+
+test("in the box: every icon sits in a 32 px slot, so the item text lines up", async () => {
+  const api = fakeApi({ "GET /api/v1/runs/:id/print.png": png, "GET /api/v1/runs/:id/podium.png": png });
+  await show(api, podiumRace);
+  await screen.findByText("Podium print");
+  const slots = screen.getAllByTestId("box-item-icon", { includeHiddenElements: true });
+  // The medal badge, the camera and the rosette.
+  expect(slots).toHaveLength(3);
+  for (const slot of slots) {
+    const flat = StyleSheet.flatten(slot.props.style);
+    expect(flat.width).toBe(32);
+    expect(flat.alignItems).toBe("center");
+  }
+});
+
+test("race box: sharing the photo is the filled primary, the podium print an outline, stacked 8 px apart", async () => {
+  const api = fakeApi({ "GET /api/v1/runs/:id/print.png": png, "GET /api/v1/runs/:id/podium.png": png });
+  await show(api, podiumRace);
+  await screen.findByText("Podium print");
+  const photo = StyleSheet.flatten(screen.getByRole("button", { name: "Share the photo" }).props.style);
+  const podium = StyleSheet.flatten(screen.getByRole("button", { name: "Share the podium print" }).props.style);
+  expect(photo.borderWidth).toBe(0);
+  expect(photo.backgroundColor).not.toBe("transparent");
+  expect(photo.minHeight).toBe(56);
+  expect(podium.borderWidth).toBe(1.5);
+  expect(podium.minHeight).toBe(48);
+  // Full width at every width, so a long label never wraps beside a short one.
+  const row = StyleSheet.flatten(screen.getByTestId("share-buttons").props.style);
+  expect(row.flexDirection ?? "column").toBe("column");
+  expect(row.gap).toBe(8);
 });
 
 test("reward-unavailable on the print shows the missing-print line with a retry", async () => {

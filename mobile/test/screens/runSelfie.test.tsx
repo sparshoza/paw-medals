@@ -5,6 +5,7 @@ import RunSelfie from "../../app/runs/[runId]/selfie";
 import { config } from "../../src/config";
 import { reanchor } from "../../src/domain/geo";
 import { isWeb } from "../../src/platform";
+import { pressDemoPhoto } from "../demoPhoto";
 import { fakeApi, problemResponse } from "../fakeApi";
 import { session } from "../fixtures";
 import { renderScreen } from "../render";
@@ -37,6 +38,23 @@ const stored = {
   startSelfieDone: false,
 };
 
+/** The run as GET /runs/{id} gives it: the selfie step reads its division from here. */
+const runOut = {
+  id: RUN,
+  division: "small",
+  senior: true,
+  started_at: "2026-11-28T13:55:00Z",
+  status: "open",
+  distance_m: null,
+  elapsed_s: null,
+  flags: [],
+};
+const withRun = (more: Parameters<typeof fakeApi>[0]) =>
+  fakeApi({ "GET /api/v1/runs/:id": () => runOut, ...more });
+/** jest-expo turns a bundled image into { testUri } with its path. */
+const fileOf = (el: { props: { source?: unknown } }) =>
+  String((el.props.source as { testUri: string }).testUri).split("/").pop();
+
 beforeEach(async () => {
   (isWeb as jest.Mock).mockReturnValue(true);
   await AsyncStorage.clear();
@@ -44,28 +62,44 @@ beforeEach(async () => {
 });
 
 test("start attaches a demo photo, marks it done and opens the live run", async () => {
-  const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
+  const api = withRun({ "POST /api/v1/demo/selfies": () => SELFIE });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
   // One heading: the photo line itself is the h1, no generic "Selfie" label above it.
   const h1 = await screen.findByRole("header", { name: "A photo of you two at the start line" });
   expect(h1.props["aria-level"]).toBe(1);
   expect(screen.queryByRole("header", { name: "Selfie" })).toBeNull();
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
   expect(saved.startSelfieDone).toBe(true);
   expect(saved.raceSlug).toBe("r");
-  expect(api.calls[0]?.path).toBe("/api/v1/demo/selfies");
+  expect(api.calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual(["/api/v1/demo/selfies"]);
+});
+
+test("the fan and the attached photo picture a dog of the run's division", async () => {
+  const api = withRun({ "POST /api/v1/demo/selfies": () => SELFIE });
+  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
+  await waitFor(() =>
+    expect(screen.getAllByTestId("demo-photo", { includeHiddenElements: true }).map(fileOf)).toEqual([
+      "walk-3.png",
+      "walk-1.png",
+      "walk-5.png",
+    ]),
+  );
+  expect(screen.getByText(/an invented picture of a small dog instead, never yours\./)).toBeTruthy();
+  await pressDemoPhoto();
+  await screen.findByText("Demo photo attached");
+  expect(fileOf(screen.getByTestId("attached-photo", { includeHiddenElements: true }))).toBe("walk-5.png");
 });
 
 test("finish posts the finish once and lands on the result", async () => {
-  const api = fakeApi({
+  const api = withRun({
     "POST /api/v1/demo/selfies": () => SELFIE,
     "POST /api/v1/runs/:id/finish": () => ({}),
   });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=finish`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   const go = await screen.findByRole("button", { name: "Continue" });
   await fireEvent.press(go);
   await fireEvent.press(go);
@@ -74,14 +108,14 @@ test("finish posts the finish once and lands on the result", async () => {
 });
 
 test("a finished run sends the visitor to the result", async () => {
-  const api = fakeApi({ "POST /api/v1/demo/selfies": () => problemResponse(409, "no-active-session") });
+  const api = withRun({ "POST /api/v1/demo/selfies": () => problemResponse(409, "no-active-session") });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   expect(await screen.findByText("Result page")).toBeTruthy();
 });
 
 test("Pause and leave returns to the Race tab", async () => {
-  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api: fakeApi({}), session: live });
+  await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api: withRun({}), session: live });
   await fireEvent.press(await screen.findByRole("button", { name: "Pause and leave" }));
   await waitFor(() => expect(screen.getByText("Race page")).toBeTruthy());
 });
@@ -100,9 +134,9 @@ const summary = {
 
 test("with no stored run, start still records the photo so resume does not ask again", async () => {
   await AsyncStorage.removeItem(`run:${RUN}`);
-  const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE, "GET /api/v1/runs": () => [summary] });
+  const api = withRun({ "POST /api/v1/demo/selfies": () => SELFIE, "GET /api/v1/runs": () => [summary] });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
@@ -111,9 +145,9 @@ test("with no stored run, start still records the photo so resume does not ask a
 
 test("with no stored run, the record takes the run's start time from the server, not the phone clock", async () => {
   await AsyncStorage.removeItem(`run:${RUN}`);
-  const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE, "GET /api/v1/runs": () => [summary] });
+  const api = withRun({ "POST /api/v1/demo/selfies": () => SELFIE, "GET /api/v1/runs": () => [summary] });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
@@ -124,12 +158,12 @@ test("with no stored run, the record takes the run's start time from the server,
 
 test("with no stored run and no run list, nothing is written from the phone clock", async () => {
   await AsyncStorage.removeItem(`run:${RUN}`);
-  const api = fakeApi({
+  const api = withRun({
     "POST /api/v1/demo/selfies": () => SELFIE,
     "GET /api/v1/runs": () => problemResponse(503, "unavailable"),
   });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   expect(await AsyncStorage.getItem(`run:${RUN}`)).toBeNull();
@@ -161,20 +195,20 @@ describe("finishing with GPS points still stored", () => {
   async function finishWith(api: ReturnType<typeof fakeApi>) {
     await AsyncStorage.setItem(`run:${RUN}`, JSON.stringify(gpsStored));
     await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=finish`, api, session: live });
-    await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+    await pressDemoPhoto();
     await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   }
 
   test("the stored queue is sent, re-anchored in demo mode, before the finish", async () => {
     config.demoMode = true;
-    const api = fakeApi({
+    const api = withRun({
       "POST /api/v1/demo/selfies": () => SELFIE,
       "POST /api/v1/runs/:id/points": () => ({ accepted: 3 }),
       "POST /api/v1/runs/:id/finish": () => ({}),
     });
     await finishWith(api);
     expect(await screen.findByText("Result page")).toBeTruthy();
-    const paths = api.calls.map((c) => c.path).filter((p) => p !== "/api/v1/demo/selfies");
+    const paths = api.calls.map((c) => c.path).filter((p) => p !== "/api/v1/demo/selfies" && p !== `/api/v1/runs/${RUN}`);
     expect(paths).toEqual([`/api/v1/runs/${RUN}/points`, `/api/v1/runs/${RUN}/finish`]);
     expect(api.calls.find((c) => c.path.endsWith("/points"))?.body).toEqual({ points: reanchor(QUEUED, ANCHOR) });
     const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
@@ -184,7 +218,7 @@ describe("finishing with GPS points still stored", () => {
 
   test("outside demo mode the points go as recorded", async () => {
     config.demoMode = false;
-    const api = fakeApi({
+    const api = withRun({
       "POST /api/v1/demo/selfies": () => SELFIE,
       "POST /api/v1/runs/:id/points": () => ({ accepted: 3 }),
       "POST /api/v1/runs/:id/finish": () => ({}),
@@ -196,7 +230,7 @@ describe("finishing with GPS points still stored", () => {
 
   test("offline, the run is not finished: a retry sends the points, then finishes", async () => {
     let online = false;
-    const api = fakeApi({
+    const api = withRun({
       "POST /api/v1/demo/selfies": () => SELFIE,
       "POST /api/v1/runs/:id/points": () => (online ? { accepted: 3 } : problemResponse(503, "unavailable")),
       "POST /api/v1/runs/:id/finish": () => ({}),
@@ -214,7 +248,7 @@ describe("finishing with GPS points still stored", () => {
   });
 
   test("a run the server already closed goes to the result", async () => {
-    const api = fakeApi({
+    const api = withRun({
       "POST /api/v1/demo/selfies": () => SELFIE,
       "POST /api/v1/runs/:id/points": () => problemResponse(409, "run-closed"),
     });
@@ -223,7 +257,7 @@ describe("finishing with GPS points still stored", () => {
   });
 
   test("a run that is full finishes with the points already sent", async () => {
-    const api = fakeApi({
+    const api = withRun({
       "POST /api/v1/demo/selfies": () => SELFIE,
       "POST /api/v1/runs/:id/points": () => problemResponse(422, "too-many-points"),
       "POST /api/v1/runs/:id/finish": () => ({}),

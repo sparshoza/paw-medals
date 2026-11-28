@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { Dimensions, StyleSheet } from "react-native";
 import { SelfieStep } from "./SelfieStep";
 import { isWeb } from "../platform";
 import { discardPhoto, prepareUpload } from "../run/camera";
@@ -49,6 +49,7 @@ async function mount(
         <SelfieStep
           kind="start"
           target={{ runId: RUN }}
+          division="medium"
           onAttached={onAttached}
           onClosed={onClosed}
           {...props}
@@ -59,6 +60,12 @@ async function mount(
   );
   return { onAttached, onClosed };
 }
+
+/** jest-expo turns a bundled image into { testUri } with its path. */
+const fileOf = (el: { props: { source?: unknown } }) =>
+  String((el.props.source as { testUri: string }).testUri).split("/").pop();
+const windowOf = (width: number, height: number) =>
+  jest.spyOn(Dimensions, "get").mockReturnValue({ width, height, scale: 1, fontScale: 1 });
 
 beforeEach(() => {
   mockDemo = true;
@@ -87,26 +94,84 @@ describe("web demo", () => {
     const { onAttached } = await mount(api);
     expect(await screen.findByText("A photo of you two at the start line")).toBeTruthy();
     const photos = screen.getAllByTestId("demo-photo", { includeHiddenElements: true });
-    expect(photos).toHaveLength(4);
+    expect(photos).toHaveLength(3);
+    // The top, taped photo is the one the server attaches for a medium dog.
+    expect(fileOf(photos[2]!)).toBe("walk-1.png");
     // Fixed pixel frames: a percentage width let react-native-web draw the pictures at full size.
     for (const p of photos) expect(typeof StyleSheet.flatten(p.props.style).width).toBe("number");
     // One tape strip, on the front photo only.
     expect(screen.getAllByTestId("tape", { includeHiddenElements: true })).toHaveLength(1);
     expect(
       screen.getByText(
-        "On the phone app this step opens the live camera. The demo attaches an invented picture instead, never yours.",
+        "On the phone app this step opens the live camera. The demo attaches an invented picture of a medium dog instead, never yours.",
       ),
     ).toBeTruthy();
     expect(mockTake).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
     expect(await screen.findByText("Demo photo attached")).toBeTruthy();
-    // The attached state keeps a framed photo with the check on its corner.
+    // The attached state frames the same picture, with the check on its corner.
     expect(screen.getByTestId("attached-frame", { includeHiddenElements: true })).toBeTruthy();
+    const attachedPhoto = screen.getByTestId("attached-photo", { includeHiddenElements: true });
+    expect(fileOf(attachedPhoto)).toBe("walk-1.png");
+    expect(StyleSheet.flatten(attachedPhoto.props.style)).toMatchObject({ width: 178, height: 178 });
     expect(api.calls).toHaveLength(1);
     expect(api.calls[0]?.path).toBe("/api/v1/demo/selfies");
     expect(api.calls[0]?.body).toEqual({ run_id: RUN });
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     expect(onAttached).toHaveBeenCalledWith(SELFIE.selfie_id);
+  });
+
+  test("a small dog's fan and attached photo are walk-5, with the small dog note", async () => {
+    const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
+    await mount(api, { division: "small" });
+    const photos = await screen.findAllByTestId("demo-photo", { includeHiddenElements: true });
+    expect(photos.map(fileOf)).toEqual(["walk-3.png", "walk-1.png", "walk-5.png"]);
+    expect(
+      screen.getByText(
+        "On the phone app this step opens the live camera. The demo attaches an invented picture of a small dog instead, never yours.",
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
+    await screen.findByText("Demo photo attached");
+    expect(fileOf(screen.getByTestId("attached-photo", { includeHiddenElements: true }))).toBe("walk-5.png");
+  });
+
+  test("while the dog is unknown the fan is empty, no dog is promised and the button waits", async () => {
+    const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
+    await mount(api, { division: undefined });
+    await screen.findByRole("button", { name: "Use a demo photo" });
+    expect(screen.queryAllByTestId("demo-photo", { includeHiddenElements: true })).toHaveLength(0);
+    expect(
+      screen.getByText(
+        "On the phone app this step opens the live camera. The demo attaches an invented picture instead, never yours.",
+      ),
+    ).toBeTruthy();
+    // No blank frame: the button waits for the dog's division.
+    expect(screen.getByRole("button", { name: "Use a demo photo" })).toBeDisabled();
+    expect(screen.getByText("Loading your dog's details")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
+    expect(api.calls).toHaveLength(0);
+    expect(screen.queryByText("Demo photo attached")).toBeNull();
+  });
+
+  describe("fan fits the column inside the 20 px gutters", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([
+      [390, 142, 97, 336],
+      [320, 118, 74, 266],
+    ])("at %d px: frame %d, step %d, total %d", async (width, frame, step, total) => {
+      windowOf(width, 844);
+      await mount(fakeApi({}));
+      const fan = await screen.findByTestId("demo-fan", { includeHiddenElements: true });
+      expect(StyleSheet.flatten(fan.props.style).width).toBe(total);
+      const items = screen.getAllByTestId("fan-item", { includeHiddenElements: true });
+      expect(items.map((i) => StyleSheet.flatten(i.props.style).left)).toEqual([0, step, 2 * step]);
+      expect(total).toBe(frame + 2 * step);
+      expect(total).toBeLessThanOrEqual(Math.min(width, 480) - 40 - 14);
+      const photo = StyleSheet.flatten(screen.getAllByTestId("demo-photo", { includeHiddenElements: true })[0]!.props.style);
+      expect(photo.width + 22).toBe(frame);
+    });
   });
 
   test("sends the enrollment id for a challenge and the finish copy", async () => {
@@ -195,8 +260,12 @@ describe("phone: more cases", () => {
     const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
     const { onAttached } = await mount(api);
     expect(await screen.findByRole("button", { name: "Allow the camera" })).toBeTruthy();
+    // The phone demo shows the same medium dog the server attaches.
+    const fan = screen.getAllByTestId("demo-photo", { includeHiddenElements: true });
+    expect(fileOf(fan[fan.length - 1]!)).toBe("walk-1.png");
     await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
     await screen.findByText("Demo photo attached");
+    expect(fileOf(screen.getByTestId("attached-photo", { includeHiddenElements: true }))).toBe("walk-1.png");
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     expect(onAttached).toHaveBeenCalledWith(SELFIE.selfie_id);
     expect(api.calls).toHaveLength(1);

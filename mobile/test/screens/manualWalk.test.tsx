@@ -170,6 +170,10 @@ describe("add a walk by hand", () => {
     await log("3.4");
     expect(await screen.findByText("A new stamp for Biscuit")).toBeTruthy();
     expect(c.calls.filter((x) => x.path === "/api/v1/enrollments")).toHaveLength(2);
+    // The stamp it earned, drawn as on the stamp route, never the finisher medal.
+    const stamp = screen.getByTestId("paw-stamp", { includeHiddenElements: true });
+    expect(ownerProp(stamp, "width")).toBe(32);
+    expect(screen.queryByTestId("medal-stamp", { includeHiddenElements: true })).toBeNull();
   });
 
   test("no stamp line when the stamps did not change", async () => {

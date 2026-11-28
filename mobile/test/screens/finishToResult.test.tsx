@@ -5,6 +5,7 @@ import { Text } from "react-native";
 import RunResult from "../../app/runs/[runId]/result";
 import RunSelfie from "../../app/runs/[runId]/selfie";
 import { useLeaderboard } from "../../src/api/queries";
+import { pressDemoPhoto } from "../demoPhoto";
 import { fakeApi } from "../fakeApi";
 import { biscuit, openRace, session } from "../fixtures";
 import { renderScreen } from "../render";
@@ -129,8 +130,7 @@ test("a run that has just finished shows its standing and podium at once, not a 
   const client = api();
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=finish`, api: client, session: live });
   // The boards were read before the finish and hold only the other dogs.
-  await screen.findByRole("button", { name: "Use a demo photo" });
-  await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByRole("header", { name: "Biscuit finished the 5K" })).toBeTruthy();
   expect(await screen.findByText("1st of 4 in medium")).toBeTruthy();

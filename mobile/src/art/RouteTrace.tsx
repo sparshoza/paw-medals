@@ -26,6 +26,8 @@ type Props = {
   label?: string;
   /** Fill the parent's free height (at least 160 px) and scale down to fit, instead of full width. */
   fit?: boolean;
+  /** The smallest height the drawing takes in fit mode before the screen scrolls. */
+  fitMinHeight?: number;
 };
 
 const FIT_MIN_HEIGHT = 160;
@@ -39,7 +41,7 @@ const MARKER = 24;
 const GLIDE_MS = 1000;
 
 /** The GPS drawing: no tiles, a dotted trace fitted to the view. Never mutates `points`. */
-export function RouteTrace({ points, ground, view, finished, distanceM, targetKm = 5, label, fit = false }: Props) {
+export function RouteTrace({ points, ground, view, finished, distanceM, targetKm = 5, label, fit = false, fitMinHeight = FIT_MIN_HEIGHT }: Props) {
   const { w, h, stroke: width } = VIEWS[view];
   const ink = ground === "navy" || ground === "cobalt" ? colour.yellow : colour.navy;
 
@@ -75,7 +77,7 @@ export function RouteTrace({ points, ground, view, finished, distanceM, targetKm
   return (
     <View
       testID="route-trace"
-      style={fit ? styles.fit : styles.wrap}
+      style={fit ? [styles.fit, { minHeight: fitMinHeight }] : styles.wrap}
       onLayout={(e: LayoutChangeEvent) =>
         setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
       }
@@ -105,7 +107,7 @@ export function RouteTrace({ points, ground, view, finished, distanceM, targetKm
           {start ? <Circle testID="route-start" cx={start.x} cy={start.y} r={8} fill={ink} /> : null}
           {finished && end ? (
             <G transform={`translate(${end.x} ${end.y})`}>
-              <MedalGlyph testID="medal" finished />
+              <MedalGlyph testID="medal" finished onNavy={ground === "navy"} />
             </G>
           ) : null}
         </Svg>
@@ -164,6 +166,8 @@ function CurrentMarker({ x, y }: { x: number; y: number }) {
 
 const styles = StyleSheet.create({
   wrap: { width: "100%" },
-  fit: { flex: 1, minHeight: FIT_MIN_HEIGHT, alignItems: "center", justifyContent: "center" },
+  // A zero basis (not flex: 1, whose 0% basis is the content height inside a scroll view on the
+  // web): the drawing sized for the last box must not stop the box shrinking when space is taken.
+  fit: { flexGrow: 1, flexShrink: 1, flexBasis: 0, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   marker: { position: "absolute", left: 0, top: 0, width: MARKER, height: MARKER },
 });

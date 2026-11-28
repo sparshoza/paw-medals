@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { MedalStamp } from "../art/MedalStamp";
+import { PawStamp } from "../art/StampRoute";
 import { walkResultText } from "../domain/copy";
 import { announce } from "../ui/a11y";
 import { AppText } from "../ui/AppText";
@@ -54,7 +54,7 @@ export function WalkResultCard({ dogName, sentM, result, newStamps, onDone }: Pr
         {newStamps > 0 ? (
           <Landing>
             <View style={styles.stamp}>
-              <MedalStamp size={56} finished={false} />
+              <PawStamp size={32} />
               <AppText variant="bodyStrong">{stampText}</AppText>
             </View>
           </Landing>

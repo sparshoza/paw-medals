@@ -181,6 +181,10 @@ test("ranked: the demo button goes to the enter screen", async () => {
 
 test("ranked: See the leaderboard opens the race", async () => {
   await open(apiWith(runOut()));
+  // Sharing the photo is the one filled button; the leaderboard follows as an outline.
+  const board = StyleSheet.flatten((await screen.findByRole("button", { name: "See the leaderboard" })).props.style);
+  expect(board.borderWidth).toBe(1.5);
+  expect(board.backgroundColor).toBe("transparent");
   await fireEvent.press(await screen.findByRole("button", { name: "See the leaderboard" }));
   expect(await screen.findByText("Leaderboard page")).toBeTruthy();
 });

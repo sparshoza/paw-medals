@@ -11,7 +11,8 @@ import { useSession } from "../session/session";
 import { AppText } from "../ui/AppText";
 import { Button } from "../ui/Button";
 import { focusColour, useSurface } from "../ui/context";
-import { Camera, Medal, Paw, Rosette } from "../ui/icons";
+import { Badge } from "../art/Badge";
+import { Camera, Rosette } from "../ui/icons";
 import { InlineNotice } from "../ui/InlineNotice";
 import { useEntrance } from "../ui/motion";
 import { colour, size, space } from "../ui/tokens";
@@ -96,7 +97,13 @@ function DeskLink() {
 function Item({ icon, text }: { icon: ReactNode; text: string }) {
   return (
     <View style={styles.item}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {/* One 32 px slot for the 32 px badges and the 24 px icons alike, so every text starts at x 64. */}
+      <View
+        testID="box-item-icon"
+        style={styles.itemIcon}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         {icon}
       </View>
       <AppText variant="body">{text}</AppText>
@@ -190,11 +197,11 @@ export function RewardBox(props: Props) {
       <View style={styles.list}>
         {props.kind === "challenge" ? (
           <>
-            <Item icon={<Medal size={24} colour={colour.white} />} text={fulfilmentItemText("medal")} />
-            <Item icon={<Paw size={24} colour={colour.white} />} text={fulfilmentItemText("collar-charm")} />
+            <Item icon={<Badge kind="medal" size={32} onNavy />} text={fulfilmentItemText("medal")} />
+            <Item icon={<Badge kind="charm" size={32} onNavy />} text={fulfilmentItemText("collar-charm")} />
           </>
         ) : (
-          <Item icon={<Medal size={24} colour={colour.white} />} text={props.medalName} />
+          <Item icon={<Badge kind="medal" size={32} onNavy />} text={props.medalName} />
         )}
         {printHidden ? null : (
           <Item icon={<Camera size={24} colour={colour.white} />} text={fulfilmentItemText("framed-print")} />
@@ -222,30 +229,26 @@ export function RewardBox(props: Props) {
 
       {note ? <InlineNotice kind={note.kind}>{note.text}</InlineNotice> : null}
 
-      {/* On a run result "See the leaderboard" is the one primary, so both shares are secondary
-          and sit side by side; on the challenge reward box sharing the photo is the primary. */}
-      <View style={challenge ? styles.buttons : styles.shareRow}>
-        <View style={challenge ? undefined : styles.shareItem}>
-          <Button
-            kind={challenge ? "primary" : "secondary"}
-            label="Share the photo"
-            pendingLabel="Sharing"
-            pending={sharing === "print"}
-            disabled={print.status !== "ready" || sharing !== null}
-            onPress={() => void share("print", printPath, printUri, `${dog}-finish-photo.png`)}
-          />
-        </View>
+      {/* Sharing the photo is the growth action, so it is the one filled button, here and on the
+          run result. The shares stack full width at every width, so no label wraps beside another. */}
+      <View testID="share-buttons" style={challenge ? styles.buttons : styles.shareStack}>
+        <Button
+          kind="primary"
+          label="Share the photo"
+          pendingLabel="Sharing"
+          pending={sharing === "print"}
+          disabled={print.status !== "ready" || sharing !== null}
+          onPress={() => void share("print", printPath, printUri, `${dog}-finish-photo.png`)}
+        />
         {secondReady ? (
-          <View style={challenge ? undefined : styles.shareItem}>
-            <Button
-              kind="secondary"
-              label={secondLabel}
-              pendingLabel="Sharing"
-              pending={sharing === "second"}
-              disabled={sharing !== null}
-              onPress={() => void share("second", secondPath, secondUri, secondFile)}
-            />
-          </View>
+          <Button
+            kind="secondary"
+            label={secondLabel}
+            pendingLabel="Sharing"
+            pending={sharing === "second"}
+            disabled={sharing !== null}
+            onPress={() => void share("second", secondPath, secondUri, secondFile)}
+          />
         ) : null}
       </View>
       {web && print.status === "ready" ? (
@@ -256,6 +259,7 @@ export function RewardBox(props: Props) {
           pending={sharing === "save"}
           disabled={sharing !== null}
           disabledReason="Saving waits for the share to finish."
+          reasonBelow
           onPress={() => void save()}
         />
       ) : null}
@@ -270,11 +274,10 @@ const styles = StyleSheet.create({
   fill: { width: "100%", height: "100%" },
   list: { gap: space.s12 },
   item: { flexDirection: "row", alignItems: "center", gap: space.s12 },
+  itemIcon: { width: space.s32, alignItems: "center" },
   shipping: { gap: space.s8 },
   link: { minHeight: size.touch, justifyContent: "center", alignSelf: "flex-start" },
   underline: { textDecorationLine: "underline" },
   buttons: { gap: space.s12 },
-  shareRow: { flexDirection: "row", flexWrap: "wrap", gap: space.s12 },
-  // Two across from about 340 px, stacked below that (320 wide screens).
-  shareItem: { flexGrow: 1, flexBasis: 150 },
+  shareStack: { gap: space.s8 },
 });

@@ -29,7 +29,7 @@ export function KilometreStrip({ metres, ground }: { metres: number; ground: "na
           ),
         )}
         <G transform={`translate(${X1 + 4} 18)`}>
-          <MedalGlyph finished={km >= 5} />
+          <MedalGlyph finished={km >= 5} onNavy={ground === "navy"} />
         </G>
       </Svg>
       <View style={styles.labels}>
