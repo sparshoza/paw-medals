@@ -56,6 +56,11 @@ describe("Button", () => {
     expect(ownerProp(reason, "nativeID") ?? reason.props.nativeID).toBe(id);
   });
 
+  test("every label is centred, so a label that wraps stays centred", async () => {
+    await render(<Button kind="primary" label="Go" onPress={jest.fn()} />);
+    expect(StyleSheet.flatten(screen.getByText("Go").props.style).textAlign).toBe("center");
+  });
+
   test("press fires onPress", async () => {
     const onPress = jest.fn();
     await render(<Button kind="secondary" label="Go" onPress={onPress} />);

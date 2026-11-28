@@ -158,7 +158,12 @@ export function Button({
         >
           <AppText
             variant="bodyStrong"
-            style={{ color: look.fg, textDecorationLine: look.underline ? "underline" : "none" }}
+            style={{
+              color: look.fg,
+              textDecorationLine: look.underline ? "underline" : "none",
+              // Centred, so a label that wraps stays centred; a link on the gutter stays at the start.
+              textAlign: align === "start" ? "left" : "center",
+            }}
           >
             {shownLabel}
           </AppText>
