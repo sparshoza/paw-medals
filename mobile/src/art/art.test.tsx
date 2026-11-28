@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import { render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import good5k from "../data/tracks/good_5k.json";
@@ -6,7 +8,7 @@ import { DogIllustration } from "./DogIllustration";
 import { KilometreStrip } from "./KilometreStrip";
 import Svg from "react-native-svg";
 import { DRAWINGS } from "./drawings";
-import { MedalGlyph, MedalStamp } from "./MedalStamp";
+import { GLYPH, MedalGlyph, MedalStamp } from "./MedalStamp";
 import { PawPrints } from "./PawPrints";
 import { RouteTrace } from "./RouteTrace";
 import { PawStamp, StampRoute } from "./StampRoute";
@@ -149,11 +151,20 @@ describe("SvgArt", () => {
 
 type Json = { type: string; props: Record<string, unknown>; children?: Json[] | null };
 
-/** Every drawn extent (stroke included) in a rendered tree, from numeric attributes and path data. */
-function extents(node: Json | null, out: { x: number[]; y: number[] } = { x: [], y: [] }, stroke = 0) {
+type Inherited = { stroke: boolean; width: number };
+
+/**
+ * Every drawn extent (stroke included) in a rendered tree, from numeric attributes and path data.
+ * A <G> passes its stroke and strokeWidth down to children that set neither.
+ */
+function extents(node: Json | null, out: { x: number[]; y: number[] } = { x: [], y: [] }, inherited: Inherited = { stroke: false, width: 0 }) {
   if (!node) return out;
   const p = node.props;
-  const half = p.strokeWidth !== undefined && p.stroke ? Number(p.strokeWidth) / 2 : stroke;
+  const here: Inherited = {
+    stroke: p.stroke !== undefined ? p.stroke !== "none" : inherited.stroke,
+    width: p.strokeWidth !== undefined ? Number(p.strokeWidth) : inherited.width,
+  };
+  const half = here.stroke ? here.width / 2 : 0;
   if (p.r !== undefined) {
     const [cx, cy, r] = [Number(p.cx ?? 0), Number(p.cy ?? 0), Number(p.r)];
     out.x.push(cx - r - half, cx + r + half);
@@ -166,7 +177,7 @@ function extents(node: Json | null, out: { x: number[]; y: number[] } = { x: [],
       out.y.push((n[i + 1] as number) - half, (n[i + 1] as number) + half);
     }
   }
-  for (const c of node.children ?? []) extents(c, out, half);
+  for (const c of node.children ?? []) extents(c, out, here);
   return out;
 }
 
@@ -191,7 +202,7 @@ describe("MedalGlyph", () => {
     expect(screen.queryAllByTestId("medal-finished")).toHaveLength(finished ? 1 : 0);
   });
 
-  test("on navy adds a a white keyline group", async () => {
+  test("on navy adds a white keyline group", async () => {
     const count = async (onNavy: boolean) => {
       await render(
         <Svg>
@@ -203,6 +214,68 @@ describe("MedalGlyph", () => {
     const plain = await count(false);
     const navy = await count(true);
     expect(navy).toBeGreaterThan(plain);
+  });
+});
+
+describe("MedalGlyph and art/rewards/medal-glyph*.svg", () => {
+  const dir = path.resolve(__dirname, "../../../art/rewards");
+  const read = (name: string) => fs.readFileSync(path.join(dir, name), "utf8");
+  const attr = (tag: string, name: string) => new RegExp(String.raw`\s${name}="([^"]*)"`).exec(tag)?.[1];
+  const tags = (svg: string, el: string) => svg.match(new RegExp(String.raw`<${el}\s[^>]*>`, "g")) ?? [];
+  const hex = (c: string) => c.toUpperCase();
+
+  test.each([
+    ["medal-glyph.svg", false, false],
+    ["medal-glyph-on-navy.svg", false, true],
+    ["medal-glyph-finished.svg", true, false],
+    ["medal-glyph-finished-on-navy.svg", true, true],
+  ])("%s has the JSX's ribbons, discs and colours", (file, finished, onNavy) => {
+    const svg = read(file);
+    expect(svg).toContain('viewBox="-14 -14 28 28"');
+    const paths = tags(svg, "path");
+    const circles = tags(svg, "circle");
+    const { ribbonLeft, ribbonRight, ribbonStroke, keylineRibbonStroke, disc, ring, check } = GLYPH;
+
+    // Ribbon path data: once drawn, and once more as the white keyline on navy.
+    const ribbons = (d: string) => paths.filter((t) => attr(t, "d") === d);
+    expect(ribbons(ribbonLeft)).toHaveLength(onNavy ? 2 : 1);
+    expect(ribbons(ribbonRight)).toHaveLength(onNavy ? 2 : 1);
+    const drawn = (d: string) => ribbons(d).at(-1) as string;
+    expect(attr(drawn(ribbonLeft), "fill")).toBe(hex(colour.coral));
+    expect(attr(drawn(ribbonRight), "fill")).toBe(hex(colour.cobalt));
+    for (const d of [ribbonLeft, ribbonRight]) {
+      expect(hex(attr(drawn(d), "stroke") as string)).toBe(hex(colour.navy));
+      expect(Number(attr(drawn(d), "stroke-width"))).toBe(ribbonStroke);
+      if (onNavy) expect(Number(attr(ribbons(d)[0] as string, "stroke-width"))).toBe(keylineRibbonStroke);
+    }
+
+    // Circle attributes: the disc (twice on navy) and, when not finished, the inner ring.
+    const discs = circles.filter((t) => attr(t, "r") === String(disc.r));
+    expect(discs).toHaveLength(onNavy ? 2 : 1);
+    for (const t of discs) {
+      expect(Number(attr(t, "cx"))).toBe(disc.cx);
+      expect(Number(attr(t, "cy"))).toBe(disc.cy);
+    }
+    const face = discs.at(-1) as string;
+    expect(Number(attr(face, "stroke-width"))).toBe(disc.stroke);
+    expect(hex(attr(face, "fill") as string)).toBe(hex(finished ? colour.yellow : colour.white));
+    expect(hex(attr(face, "stroke") as string)).toBe(hex(colour.navy));
+    if (onNavy) expect(Number(attr(discs[0] as string, "stroke-width"))).toBe(disc.keylineStroke);
+    const rings = circles.filter((t) => attr(t, "r") === String(ring.r));
+    expect(rings).toHaveLength(finished ? 0 : 1);
+    if (!finished) {
+      expect(Number(attr(rings[0] as string, "cx"))).toBe(disc.cx);
+      expect(Number(attr(rings[0] as string, "cy"))).toBe(disc.cy);
+      expect(Number(attr(rings[0] as string, "stroke-width"))).toBe(ring.stroke);
+    }
+
+    // The check mark exists only on the finished glyph.
+    const checks = paths.filter((t) => attr(t, "d") === check.d);
+    expect(checks).toHaveLength(finished ? 1 : 0);
+    if (finished) expect(Number(attr(checks[0] as string, "stroke-width"))).toBe(check.stroke);
+    // Nothing else is drawn.
+    expect(paths).toHaveLength((onNavy ? 4 : 2) + (finished ? 1 : 0));
+    expect(circles).toHaveLength((onNavy ? 2 : 1) + (finished ? 0 : 1));
   });
 });
 
