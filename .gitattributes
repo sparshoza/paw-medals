@@ -1,0 +1,4 @@
+art/** text eol=lf
+mobile/src/art/drawings.ts text eol=lf
+art/manifest.json text eol=lf
+*.png binary
