@@ -27,6 +27,17 @@ function caption(left: number, finished: boolean): string {
   return `${left} ${left === 1 ? "stamp" : "stamps"} to your medal`;
 }
 
+/**
+ * The challenge a dog is walking now: the unfinished enrollment closest to its goal (Home lists
+ * them in the same order). `undefined` when the dog has none running.
+ */
+export function activeEnrollment(list: EnrollmentSummary[] | undefined, dogId: string): EnrollmentSummary | undefined {
+  const share = (e: EnrollmentSummary) => (e.goal_m > 0 ? e.progress_m / e.goal_m : 0);
+  return (list ?? [])
+    .filter((e) => e.dog_id === dogId && e.finished_at === null)
+    .sort((a, b) => share(b) - share(a))[0];
+}
+
 /** The marigold card: everything on it is navy. */
 export function StampCard({ enrollment: e, dogName, size: cardSize, onPress }: Props) {
   const [focused, setFocused] = useState(false);

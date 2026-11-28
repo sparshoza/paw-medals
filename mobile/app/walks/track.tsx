@@ -7,6 +7,7 @@ import type { components } from "../../src/api/schema";
 import { RouteTrace } from "../../src/art/RouteTrace";
 import { trackDistanceM, type GeoPoint } from "../../src/domain/geo";
 import { durationText, localToday, metresToMilesText, spokenDuration } from "../../src/domain/units";
+import { activeEnrollment, StampCard } from "../../src/features/StampCard";
 import { WalkResultCard } from "../../src/features/WalkResultCard";
 import { useActiveDog } from "../../src/features/useActiveDog";
 import { useLogWalk } from "../../src/features/useLogWalk";
@@ -146,6 +147,7 @@ function handEntry() {
 function Walk({ dog }: { dog: DogOut }) {
   const web = isWeb();
   const { post, pending, error, logged } = useLogWalk(dog.id);
+  const enrollments = useEnrollments();
   const track = useWalkTrack(logged === null);
   useKeepScreenAwake(!web && logged === null);
 
@@ -156,14 +158,19 @@ function Walk({ dog }: { dog: DogOut }) {
   const canFinish = measured >= MIN_WALK_M && (web ? track.status === "replayed" : track.status === "tracking");
 
   if (logged) {
+    // The enrollments were refreshed after the walk was saved, so the card shows the new total.
+    const active = activeEnrollment(enrollments.data, dog.id);
     return (
-      <WalkResultCard
-        dogName={dog.name}
-        sentM={logged.sentM}
-        result={{ credited_m: logged.credited_m, flagged: logged.flagged }}
-        newStamps={logged.newStamps}
-        onDone={goHome}
-      />
+      <>
+        <WalkResultCard
+          dogName={dog.name}
+          sentM={logged.sentM}
+          result={{ credited_m: logged.credited_m, flagged: logged.flagged }}
+          newStamps={logged.newStamps}
+          onDone={goHome}
+        />
+        {active ? <StampCard enrollment={active} dogName={dog.name} size="card" /> : null}
+      </>
     );
   }
 
