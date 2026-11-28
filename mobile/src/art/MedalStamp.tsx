@@ -53,8 +53,7 @@ export function MedalGlyph({
 /**
  * The finisher medal drawing (a disc with a paw and a dotted route rim, on a coral and cobalt
  * ribbon). Labelled when `label` is given, else decorative. `onNavy` picks the twin with a white
- * keyline for navy grounds. The drawing is the same finished or not, so `finished` is accepted
- * for existing callers and ignored.
+ * keyline for navy grounds.
  */
 export function MedalStamp({
   label,
@@ -62,7 +61,6 @@ export function MedalStamp({
   onNavy = false,
 }: {
   label?: string;
-  finished?: boolean;
   size: number;
   onNavy?: boolean;
 }) {

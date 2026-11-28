@@ -7,6 +7,7 @@ import { KilometreStrip } from "./KilometreStrip";
 import Svg from "react-native-svg";
 import { DRAWINGS } from "./drawings";
 import { MedalGlyph, MedalStamp } from "./MedalStamp";
+import { PawStamp } from "./StampRoute";
 import { PawPrints } from "./PawPrints";
 import { RouteTrace } from "./RouteTrace";
 import { StampRoute } from "./StampRoute";
@@ -119,7 +120,7 @@ describe("decorative art", () => {
     await render(
       <>
         <DogIllustration division="small" size={96} ground="marigold" />
-        <MedalStamp size={48} label="November 5K Medal" finished />
+        <MedalStamp size={48} label="November 5K Medal" />
       </>,
     );
     expect(screen.getByTestId("dog-small", { hidden: true })).toBeTruthy();
@@ -203,6 +204,16 @@ describe("MedalGlyph", () => {
     const plain = await count(false);
     const navy = await count(true);
     expect(navy).toBeGreaterThan(plain);
+  });
+});
+
+describe("PawStamp", () => {
+  test("is the earned stamp of the stamp route: a navy disc with a marigold paw", async () => {
+    await render(<PawStamp size={32} />);
+    const svg = screen.getByTestId("paw-stamp", { includeHiddenElements: true });
+    expect(ownerProp(svg, "width")).toBe(32);
+    const disc = screen.getByTestId("paw-stamp-disc", { includeHiddenElements: true });
+    expect(ownerProp(disc, "fill")).toBe(colour.navy);
   });
 });
 
