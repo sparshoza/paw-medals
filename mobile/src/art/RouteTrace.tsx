@@ -105,7 +105,7 @@ export function RouteTrace({ points, ground, view, finished, distanceM, targetKm
           {start ? <Circle testID="route-start" cx={start.x} cy={start.y} r={8} fill={ink} /> : null}
           {finished && end ? (
             <G transform={`translate(${end.x} ${end.y})`}>
-              <MedalGlyph testID="medal" finished />
+              <MedalGlyph testID="medal" finished onNavy={ground === "navy"} />
             </G>
           ) : null}
         </Svg>

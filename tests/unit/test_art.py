@@ -1,5 +1,6 @@
 import importlib.util
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -159,3 +160,33 @@ def test_selfie_rasters_pair() -> None:
         assert (matching[0].width, matching[0].height) == (480, 480)
         for p in paths:
             assert build_art._out_key(p) in manifest["rasters"]
+
+
+def test_on_navy_variants_have_white_keyline() -> None:
+    twins = sorted((ROOT / "art" / "rewards").glob("*-on-navy.svg"))
+    assert len(twins) == 8
+    for f in twins:
+        root = ET.fromstring(f.read_text(encoding="utf-8"))  # noqa: S314
+        first = next(el for el in root if el.tag.rsplit("}", 1)[-1] == "g")
+        assert first.attrib.get("stroke") == "#FFFFFF", f.name
+        # the plain twin exists too
+        assert (f.parent / f.name.replace("-on-navy", "")).exists(), f.name
+
+
+def test_drawings_ts_carries_only_folders_rendered_through_svgxml() -> None:
+    ts = build_art.render_drawings_ts()
+    assert '"rewards/medal"' in ts
+    assert '"rewards/medal-on-navy"' in ts
+    assert '"dogs/medium"' in ts
+    assert '"selfies/' not in ts
+    assert "medal-glyph" not in ts
+    assert build_art.in_drawings("dogs/small") is True
+    assert build_art.in_drawings("rewards/charm") is True
+    assert build_art.in_drawings("rewards/medal-glyph") is False
+    assert build_art.in_drawings("rewards/medal-glyph-finished-on-navy") is False
+    assert build_art.in_drawings("selfies/walk-1") is False
+    assert build_art.in_drawings("brand/logo") is False
+
+
+def test_bronze_is_in_the_palette() -> None:
+    assert "#BC6C3C" in build_art.ALLOWED_COLOURS

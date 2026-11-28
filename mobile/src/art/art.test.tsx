@@ -4,7 +4,9 @@ import good5k from "../data/tracks/good_5k.json";
 import { trackDistanceM, type GeoPoint } from "../domain/geo";
 import { DogIllustration } from "./DogIllustration";
 import { KilometreStrip } from "./KilometreStrip";
-import { MedalStamp } from "./MedalStamp";
+import Svg from "react-native-svg";
+import { DRAWINGS } from "./drawings";
+import { MedalGlyph, MedalStamp } from "./MedalStamp";
 import { PawPrints } from "./PawPrints";
 import { RouteTrace } from "./RouteTrace";
 import { StampRoute } from "./StampRoute";
@@ -142,5 +144,78 @@ describe("SvgArt", () => {
   test("a labelled drawing is one image with that label", async () => {
     await render(<SvgArt name="dogs/medium" size={120} label="Biscuit, a medium dog" />);
     expect(screen.getByRole("image", { name: "Biscuit, a medium dog" })).toBeTruthy();
+  });
+});
+
+type Json = { type: string; props: Record<string, unknown>; children?: Json[] | null };
+
+/** Every drawn extent (stroke included) in a rendered tree, from numeric attributes and path data. */
+function extents(node: Json | null, out: { x: number[]; y: number[] } = { x: [], y: [] }, stroke = 0) {
+  if (!node) return out;
+  const p = node.props;
+  const half = p.strokeWidth !== undefined && p.stroke ? Number(p.strokeWidth) / 2 : stroke;
+  if (p.r !== undefined) {
+    const [cx, cy, r] = [Number(p.cx ?? 0), Number(p.cy ?? 0), Number(p.r)];
+    out.x.push(cx - r - half, cx + r + half);
+    out.y.push(cy - r - half, cy + r + half);
+  }
+  if (typeof p.d === "string") {
+    const n = (p.d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+    for (let i = 0; i + 1 < n.length; i += 2) {
+      out.x.push((n[i] as number) - half, (n[i] as number) + half);
+      out.y.push((n[i + 1] as number) - half, (n[i + 1] as number) + half);
+    }
+  }
+  for (const c of node.children ?? []) extents(c, out, half);
+  return out;
+}
+
+describe("MedalGlyph", () => {
+  test.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])("finished=%s onNavy=%s keeps every shape inside -14..14", async (finished, onNavy) => {
+    await render(
+      <Svg width={28} height={28} viewBox="-14 -14 28 28">
+        <MedalGlyph finished={finished} onNavy={onNavy} />
+      </Svg>,
+    );
+    const { x, y } = extents(screen.toJSON() as unknown as Json);
+    expect(x.length).toBeGreaterThan(6);
+    expect(Math.min(...x)).toBeGreaterThanOrEqual(-14);
+    expect(Math.max(...x)).toBeLessThanOrEqual(14);
+    expect(Math.min(...y)).toBeGreaterThanOrEqual(-14);
+    expect(Math.max(...y)).toBeLessThanOrEqual(14);
+    expect(screen.queryAllByTestId("medal-finished")).toHaveLength(finished ? 1 : 0);
+  });
+
+  test("on navy adds a a white keyline group", async () => {
+    const count = async (onNavy: boolean) => {
+      await render(
+        <Svg>
+          <MedalGlyph onNavy={onNavy} />
+        </Svg>,
+      );
+      return (JSON.stringify(screen.toJSON()).match(/"strokeWidth"/g) ?? []).length;
+    };
+    const plain = await count(false);
+    const navy = await count(true);
+    expect(navy).toBeGreaterThan(plain);
+  });
+});
+
+describe("MedalStamp", () => {
+  test("onNavy draws the on-navy medal, otherwise the plain one", async () => {
+    await render(<MedalStamp size={44} onNavy />);
+    expect(ownerProp(screen.getByTestId("medal-stamp", { hidden: true }), "xml")).toBe(
+      DRAWINGS["rewards/medal-on-navy"],
+    );
+  });
+
+  test("the plain medal is the default", async () => {
+    await render(<MedalStamp size={44} />);
+    expect(ownerProp(screen.getByTestId("medal-stamp", { hidden: true }), "xml")).toBe(DRAWINGS["rewards/medal"]);
   });
 });

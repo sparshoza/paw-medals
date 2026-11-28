@@ -37,7 +37,7 @@ ALLOWED_ELEMENTS = frozenset(
 _PALETTE = (
     "#1C1F3B #F4F6FC #FFFFFF #3657E8 #2C48C9 #FFA63D #C8402B #FFD27A #FFC27A #2A2F55 "
     "#E4E8F7 #A9B2C8 #4A4E73 #C9CFE6 #7C82A8 #EEF1FF "
-    "#F0C896 #D08B45 #9A5B2E #6B3F26 #F3C7A2 #C98B5E #8A5536"
+    "#F0C896 #D08B45 #9A5B2E #6B3F26 #F3C7A2 #C98B5E #8A5536 #BC6C3C"
 )
 ALLOWED_COLOURS: frozenset[str] = frozenset(_PALETTE.upper().split())
 BANNED_ATTRIBUTES = frozenset({"id", "style", "filter", "mask", "clip-path", "href"})
@@ -130,6 +130,17 @@ def _drawing_name(path: Path) -> str:
     return _rel(path).removesuffix(".svg")
 
 
+# Folders the app draws through SvgXml. selfies/ become PNGs; medal-glyph files are JSX.
+APP_FOLDERS = ("dogs", "rewards")
+JSX_ONLY_PREFIX = "medal-glyph"
+
+
+def in_drawings(name: str) -> bool:
+    """Whether a drawing name (like "rewards/medal") belongs in drawings.ts."""
+    folder, _, leaf = name.partition("/")
+    return folder in APP_FOLDERS and not leaf.startswith(JSX_ONLY_PREFIX)
+
+
 def _strip_for_app(text: str) -> str:
     text = re.sub(r"<\?xml.*?\?>", "", text, flags=re.S)
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
@@ -150,6 +161,8 @@ def render_drawings_ts() -> str:
     for f in source_files():
         text = f.read_text(encoding="utf-8")
         name = _drawing_name(f)
+        if not in_drawings(name):
+            continue
         drawings[name] = _strip_for_app(text)
         patch = _patch(text)
         if patch is not None:

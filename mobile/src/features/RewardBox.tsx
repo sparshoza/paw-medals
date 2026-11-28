@@ -11,7 +11,8 @@ import { useSession } from "../session/session";
 import { AppText } from "../ui/AppText";
 import { Button } from "../ui/Button";
 import { focusColour, useSurface } from "../ui/context";
-import { Camera, Medal, Paw, Rosette } from "../ui/icons";
+import { Badge } from "../art/Badge";
+import { Camera, Rosette } from "../ui/icons";
 import { InlineNotice } from "../ui/InlineNotice";
 import { useEntrance } from "../ui/motion";
 import { colour, size, space } from "../ui/tokens";
@@ -190,11 +191,11 @@ export function RewardBox(props: Props) {
       <View style={styles.list}>
         {props.kind === "challenge" ? (
           <>
-            <Item icon={<Medal size={24} colour={colour.white} />} text={fulfilmentItemText("medal")} />
-            <Item icon={<Paw size={24} colour={colour.white} />} text={fulfilmentItemText("collar-charm")} />
+            <Item icon={<Badge kind="medal" size={32} onNavy />} text={fulfilmentItemText("medal")} />
+            <Item icon={<Badge kind="charm" size={32} onNavy />} text={fulfilmentItemText("collar-charm")} />
           </>
         ) : (
-          <Item icon={<Medal size={24} colour={colour.white} />} text={props.medalName} />
+          <Item icon={<Badge kind="medal" size={32} onNavy />} text={props.medalName} />
         )}
         {printHidden ? null : (
           <Item icon={<Camera size={24} colour={colour.white} />} text={fulfilmentItemText("framed-print")} />

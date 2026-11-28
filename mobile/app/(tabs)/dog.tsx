@@ -16,7 +16,7 @@ import { Button } from "../../src/ui/Button";
 import { ColourCard } from "../../src/ui/ColourCard";
 import { focusColour, useSurface } from "../../src/ui/context";
 import { InlineNotice } from "../../src/ui/InlineNotice";
-import { Medal, Rosette } from "../../src/ui/icons";
+import { Badge, type BadgeKind } from "../../src/art/Badge";
 import { PlaceholderBlock } from "../../src/ui/PlaceholderBlock";
 import { QueryState } from "../../src/ui/QueryState";
 import { ROUTE_TITLES } from "../../src/ui/routeTitles";
@@ -62,7 +62,14 @@ function RowLink({ label, onPress }: { label: string; onPress(): void }) {
   );
 }
 
-type BadgeLine = { key: string; text: string; rosette: boolean };
+type BadgeLine = { key: string; text: string; kind: BadgeKind };
+
+/** The drawing for a badge id: best in breed, a podium place, or the plain medal. */
+function badgeKind(badge: string): BadgeKind {
+  if (badge === "best-in-breed") return "best-in-breed";
+  const place = /-([1-3])$/.exec(badge)?.[1];
+  return place ? (`podium-${place}` as BadgeKind) : "medal";
+}
 
 function badgeLines(dog: DogOut, runs: Run[], entries: Map<string, Entry[]>): BadgeLine[] {
   const found: { run: Run; badge: string }[] = [];
@@ -79,7 +86,7 @@ function badgeLines(dog: DogOut, runs: Run[], entries: Map<string, Entry[]>): Ba
     return {
       key: `${run.id}-${badge}`,
       text: plain ? sentence : `${sentence}, ${run.race_title}`,
-      rosette: badge === "best-in-breed",
+      kind: badgeKind(badge),
     };
   });
 }
@@ -157,9 +164,9 @@ function DogCard({
             Badges
           </AppText>
           {badges.length > 0 ? (
-            badges.map(({ key, text, rosette }) => (
+            badges.map(({ key, text, kind }) => (
               <View key={key} style={styles.badge}>
-                {rosette ? <Rosette size={22} colour={colour.navy} /> : <Medal size={22} colour={colour.navy} />}
+                <Badge kind={kind} size={32} />
                 <View style={styles.flex}>
                   <AppText variant="body">{text}</AppText>
                 </View>
