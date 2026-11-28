@@ -239,6 +239,30 @@ def rasterise(raster: Raster) -> None:
                 im.save(out, format="PNG")
 
 
+def raster_stamp(raster: Raster, src_hash: str) -> str:
+    """What an output was built from: source hash, declared size and background."""
+    parts = [src_hash, str(raster.width), str(raster.height), raster.background or "transparent"]
+    return _sha("|".join(parts).encode("utf-8"))
+
+
+def raster_problem(
+    raster: Raster, out: Path, manifest: dict[str, dict[str, str]], hashes: dict[str, str]
+) -> str | None:
+    """Why one raster output is not current (missing, stale or wrong size), else None."""
+    key = _out_key(out)
+    src_hash = hashes.get(raster.src)
+    if src_hash is None:
+        return f"{key}: source {raster.src} does not exist"
+    if not out.exists():
+        return f"{key} is missing"
+    with Image.open(out) as im:
+        if im.size != (raster.width, raster.height):
+            return f"{key} is {im.size[0]}x{im.size[1]}, expected {raster.width}x{raster.height}"
+    if manifest["rasters"].get(key) != raster_stamp(raster, src_hash):
+        return f"{key} is stale: run scripts/build_art.py"
+    return None
+
+
 def check() -> list[str]:
     """Everything stale or invalid, without starting Chrome."""
     problems: list[str] = []
@@ -252,21 +276,10 @@ def check() -> list[str]:
     if not DRAWINGS_TS.exists() or DRAWINGS_TS.read_bytes() != expected:
         problems.append("mobile/src/art/drawings.ts is stale: run scripts/build_art.py")
     for r in RASTERS:
-        src_hash = hashes.get(r.src)
         for out in r.outs:
-            key = _out_key(out)
-            if src_hash is None:
-                problems.append(f"{key}: source {r.src} does not exist")
-            elif manifest["rasters"].get(key) != src_hash:
-                problems.append(f"{key} is stale: run scripts/build_art.py")
-            if not out.exists():
-                problems.append(f"{key} is missing")
-                continue
-            with Image.open(out) as im:
-                if im.size != (r.width, r.height):
-                    problems.append(
-                        f"{key} is {im.size[0]}x{im.size[1]}, expected {r.width}x{r.height}"
-                    )
+            problem = raster_problem(r, out, manifest, hashes)
+            if problem:
+                problems.append(problem)
     return problems
 
 
@@ -284,19 +297,14 @@ def build(only: str | None) -> int:
         print(f"validated {len(hashes)} SVGs")
     if only in (None, "ts"):
         _write_text(DRAWINGS_TS, render_drawings_ts())
-        print(f"wrote {DRAWINGS_TS.relative_to(ROOT).as_posix()}")
+        print(f"wrote {_out_key(DRAWINGS_TS)}")
     if only in (None, "png"):
         for r in RASTERS:
-            keys = [_out_key(o) for o in r.outs]
-            fresh = all(
-                o.exists() and manifest["rasters"].get(k) == hashes[r.src]
-                for o, k in zip(r.outs, keys, strict=True)
-            )
-            if not fresh:
+            if any(raster_problem(r, o, manifest, hashes) for o in r.outs):
                 rasterise(r)
-                print(f"rendered {', '.join(keys)}")
-            for k in keys:
-                manifest["rasters"][k] = hashes[r.src]
+                print(f"rendered {', '.join(_out_key(o) for o in r.outs)}")
+            for o in r.outs:
+                manifest["rasters"][_out_key(o)] = raster_stamp(r, hashes[r.src])
     _write_text(MANIFEST, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     return 0
 

@@ -107,3 +107,35 @@ def test_rasteriser_renders_one_svg(tmp_path: Path) -> None:
         assert im.mode == "RGBA"
         assert im.getpixel((0, 0))[3] == 0  # type: ignore[index]
         assert im.getchannel("A").getextrema()[1] > 0
+
+
+def test_changed_raster_size_is_stale_and_rebuilt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "dog.png"
+    monkeypatch.setattr(build_art, "MANIFEST", tmp_path / "manifest.json")
+    monkeypatch.setattr(build_art, "DRAWINGS_TS", tmp_path / "drawings.ts")
+    monkeypatch.setattr(
+        build_art, "RASTERS", [build_art.Raster("dogs/medium.svg", [out], 96, 64, None)]
+    )
+    if build_art.find_chrome() is None:
+        pytest.skip("no Chrome or Edge binary")
+    assert build_art.build(None) == 0
+    assert build_art.check() == []
+    # Same SVG, same file on disk, but the declared size changed: stale, and build repairs it.
+    monkeypatch.setattr(
+        build_art, "RASTERS", [build_art.Raster("dogs/medium.svg", [out], 80, 80, None)]
+    )
+    assert any("dog.png" in p for p in build_art.check())
+    assert build_art.build(None) == 0
+    assert build_art.check() == []
+    with Image.open(out) as im:
+        assert im.size == (80, 80)
+    # A changed background alone (size equal) is stale too.
+    monkeypatch.setattr(
+        build_art, "RASTERS", [build_art.Raster("dogs/medium.svg", [out], 80, 80, "FFFFFF")]
+    )
+    assert any("stale" in p for p in build_art.check())
+    assert build_art.build(None) == 0
+    with Image.open(out) as im:
+        assert im.mode == "RGB"
