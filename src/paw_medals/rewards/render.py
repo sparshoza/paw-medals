@@ -92,11 +92,11 @@ def fit_caption(
     family: str = "Caveat",
     weight: int = BOLD,
 ) -> tuple[str, Font]:
-    """Shrink the font until the text fits, then truncate as a last resort."""
+    """Shrink the font 1 px at a time until the text fits, then truncate as a last resort."""
     min_size = 28
     font = load_font(family, size, weight)
     while _width(draw, text, font) > max_width and size > min_size:
-        size -= 4
+        size -= 1
         font = load_font(family, size, weight)
     while _width(draw, text, font) > max_width and len(text) > 4:
         text = text[:-4].rstrip() + "..."

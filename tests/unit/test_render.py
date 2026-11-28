@@ -1,5 +1,6 @@
 import io
 from datetime import date
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw
@@ -9,9 +10,13 @@ from paw_medals.rewards.render import (
     caption_for,
     distance_label,
     fit_caption,
+    load_font,
     render_framed_print,
     render_podium_print,
     render_reward_card,
+)
+from paw_medals.rewards.render import (
+    REGULAR as REGULAR_WEIGHT,
 )
 
 
@@ -215,64 +220,115 @@ def test_podium_print_uses_rank_art() -> None:
     assert cobalt in colours and yellow in colours
 
 
-def test_long_name_never_overlaps_the_art(monkeypatch: pytest.MonkeyPatch) -> None:
+def _boxes(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, int, int, int, int]]:
+    """Records every centred text as (text, left, top, right, bottom) from its real bbox."""
     from paw_medals.rewards import render
 
-    drawn: list[tuple[str, int, int, int]] = []  # text, x centre, y, width
+    seen: list[tuple[str, int, int, int, int]] = []
     real = render._text_centered
 
     def spy(draw: ImageDraw.ImageDraw, cx: int, y: int, text: str, font: object, fill: str) -> None:
-        left, top, right, bottom = draw.textbbox(
-            (cx - render._width(draw, text, font) // 2, y), text, font=font
-        )  # type: ignore[arg-type]
-        drawn.append((text, left, top, right))
-        drawn.append((text + "|b", left, bottom, bottom))
+        x = cx - render._width(draw, text, font) // 2  # type: ignore[arg-type]
+        left, top, right, bottom = draw.textbbox((x, y), text, font=font)  # type: ignore[arg-type]
+        seen.append((text, int(left), int(top), int(right), int(bottom)))
         real(draw, cx, y, text, font, fill)  # type: ignore[arg-type]
 
     monkeypatch.setattr(render, "_text_centered", spy)
-    long_name = "W" * 40
+    return seen
+
+
+ART_BOXES = [(40, 450, 360, 770), (840, 450, 1160, 770)]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Biscuit", "Sir Waggington Woofs", "W" * 20, "W" * 40, "M" * 60],  # floor 28 and truncation
+)
+def test_card_text_never_overlaps_the_art(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    seen = _boxes(monkeypatch)
     render_reward_card(
-        long_name, "The Great Coast Path Challenge Of Doom", "1000 miles", date(2026, 9, 30)
+        name, "The Great Coast Path Challenge Of Doom", "1000 miles", date(2026, 9, 30)
     )
-    art_top = 450
-    boxes = [(40, 450, 360, 770), (840, 450, 1160, 770)]
-    for text, left, top, right in drawn:
-        if text.endswith("|b"):
-            continue
-        bottom = next(t for t in drawn if t[0] == text + "|b")[1]
-        if bottom <= art_top:
-            continue  # above the art row
-        for b in boxes:
-            assert right <= b[0] or left >= b[2] or bottom <= b[1] or top >= b[3], text
-    # name and title sit wholly above the art row
-    for text, _, _, _ in drawn:
-        if text.startswith("W") and not text.endswith("|b"):
-            assert next(t for t in drawn if t[0] == text + "|b")[1] <= art_top
+    assert len(seen) == 5
+    for text, left, top, right, bottom in seen:
+        assert left >= 0 and right <= 1200, text
+        for x0, y0, x1, y1 in ART_BOXES:
+            overlaps = left < x1 and right > x0 and top < y1 and bottom > y0
+            assert not overlaps, (text, (left, top, right, bottom))
+    # Name, "Finisher" and the title sit wholly above the art row.
+    for text, _, _, _, bottom in seen[:3]:
+        assert bottom <= 450, text
 
 
-def test_art_ships_in_wheel(tmp_path: pytest.TempPathFactory) -> None:
+def test_caveat_caption_is_really_bold() -> None:
+    from paw_medals.rewards.render import BOLD, REGULAR, load_font
+
+    bold, regular = load_font("Caveat", 96, BOLD), load_font("Caveat", 96, REGULAR)
+    assert [a["name"] for a in bold.get_variation_axes()] == [b"Weight"]  # type: ignore[union-attr]
+
+    def ink_and_width(font: object) -> tuple[int, int]:
+        img = Image.new("L", (1000, 220), 0)
+        draw = ImageDraw.Draw(img)
+        draw.text((10, 10), "Biscuit, Dog 5K!", font=font, fill=255)  # type: ignore[arg-type]
+        return sum(img.histogram()[128:]), draw.textbbox((0, 0), "Biscuit, Dog 5K!", font=font)[2]  # type: ignore[arg-type]
+
+    (b_ink, b_w), (r_ink, r_w) = ink_and_width(bold), ink_and_width(regular)
+    assert b_ink > r_ink * 1.3
+    assert b_w > r_w
+
+
+def test_fit_caption_shrinks_in_fine_steps() -> None:
+    draw = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+    text = "Dog 5K, Nov 27 to Dec 3, Medium division"
+    _, font = fit_caption(draw, text, 1040, 80, "Inter", REGULAR_WEIGHT)
+    left, _, right, _ = draw.textbbox((0, 0), text, font=font)
+    assert right - left <= 1040
+    wider = load_font("Inter", font.size + 1, REGULAR_WEIGHT)  # type: ignore[union-attr]
+    assert draw.textbbox((0, 0), text, font=wider)[2] > 1040  # one px larger would not fit
+
+
+def test_wheel_config_covers_the_art_fonts_and_selfies() -> None:
+    """Cheap and never skipped: hatch packages src/paw_medals and the files sit under it."""
+    import tomllib
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert config["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["src/paw_medals"]
+    package = root / "src" / "paw_medals"
+    for name in ("medal-on-navy", "charm-on-navy", "podium-1-on-navy"):
+        assert (package / "rewards" / "assets" / "art" / f"{name}.png").is_file()
+    assert (package / "rewards" / "assets" / "Inter.ttf").is_file()
+    assert (package / "seed" / "selfies" / "walk-1.png").is_file()
+
+
+NETWORK_HINTS = ("network", "dns", "resolve", "connect", "offline", "download", "timed out")
+
+
+def test_art_ships_in_wheel(tmp_path: Path) -> None:
     import os
     import shutil
     import subprocess
     import zipfile
-    from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
     uv_bin = os.environ.get("UV") or shutil.which("uv")  # `uv run` exports UV
     if not uv_bin:
         pytest.skip("uv is not reachable from this interpreter")
-    uv = [uv_bin]
     done = subprocess.run(  # noqa: S603
-        [*uv, "build", "--wheel", "--offline", "-o", str(tmp_path)],
+        [uv_bin, "build", "--wheel", "--offline", "-o", str(tmp_path)],
         cwd=root,
         capture_output=True,
         text=True,
         check=False,
     )
     if done.returncode != 0:
-        pytest.skip(f"wheel build needs the network: {done.stderr[-200:]}")
-    wheel = next(Path(str(tmp_path)).glob("*.whl"))
-    names = set(zipfile.ZipFile(wheel).namelist())
+        if any(hint in done.stderr.lower() for hint in NETWORK_HINTS):
+            pytest.skip(f"wheel build needs the network: {done.stderr[-200:]}")
+        pytest.fail(f"wheel build failed: {done.stderr[-500:]}")
+    wheel = next(tmp_path.glob("*.whl"))
+    with zipfile.ZipFile(wheel) as z:
+        names = set(z.namelist())
     for name in ("medal-on-navy", "charm-on-navy", "podium-1-on-navy"):
         assert f"paw_medals/rewards/assets/art/{name}.png" in names
     assert "paw_medals/rewards/assets/Inter.ttf" in names
