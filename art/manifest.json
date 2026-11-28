@@ -5,9 +5,9 @@
     "mobile/assets/android-icon-monochrome.png": "0fde56e17d1a1144dbb8dd866e6912e35a8ec2a00b22ca1c41e13d4e38146593",
     "mobile/assets/demo-selfies/walk-1.png": "aaffe87bdb61a6d54933ab8aa329f5b0003c7def4ba56ce42ea65c82712f4bd0",
     "mobile/assets/demo-selfies/walk-2.png": "b5ee7258e4f040e5b762f76be05cde1f84b5d845bbc20a9add6da3a04731ec6e",
-    "mobile/assets/demo-selfies/walk-3.png": "e11a0a9ca7116cece11ebde0702137d459b078d7be5680dec169b248954191ca",
+    "mobile/assets/demo-selfies/walk-3.png": "c2df183db4e345d5834a0bee7e4d33d8365d66935b9095ce67ab9d5762088b62",
     "mobile/assets/demo-selfies/walk-4.png": "3c14b4c75354c5c6f88b6ebeea5557a5a751dc4048687b47e77abbf45d802332",
-    "mobile/assets/demo-selfies/walk-5.png": "9f83accab3fcf40c4ad7867dd0e712a8de76e364f2e24f3ef253bd4bbc5927e2",
+    "mobile/assets/demo-selfies/walk-5.png": "40c4d0a8e35a00755da4a706a74893f34609f60b06c579a6d6e2d1b549e6d0a1",
     "mobile/assets/favicon.png": "6c857e350ad539cca69b95d001a2fedd72e0ec7afdd295c13695c3b16d66cdd4",
     "mobile/assets/icon.png": "6f742cee330f4cc6db2c3e012243628c6480cf8ab3bec76227d79a3ff93666f0",
     "mobile/assets/splash-icon.png": "a50e1804c6dccd270417ce842859d9f70265b4e0dde9737a7ba4d55be52083d2",
@@ -18,9 +18,9 @@
     "src/paw_medals/rewards/assets/art/podium-3-on-navy.png": "6f21db356c4046d6565d12d3826315c65734529f6a15a05120931495e87b5562",
     "src/paw_medals/seed/selfies/walk-1.png": "aaffe87bdb61a6d54933ab8aa329f5b0003c7def4ba56ce42ea65c82712f4bd0",
     "src/paw_medals/seed/selfies/walk-2.png": "b5ee7258e4f040e5b762f76be05cde1f84b5d845bbc20a9add6da3a04731ec6e",
-    "src/paw_medals/seed/selfies/walk-3.png": "e11a0a9ca7116cece11ebde0702137d459b078d7be5680dec169b248954191ca",
+    "src/paw_medals/seed/selfies/walk-3.png": "c2df183db4e345d5834a0bee7e4d33d8365d66935b9095ce67ab9d5762088b62",
     "src/paw_medals/seed/selfies/walk-4.png": "3c14b4c75354c5c6f88b6ebeea5557a5a751dc4048687b47e77abbf45d802332",
-    "src/paw_medals/seed/selfies/walk-5.png": "9f83accab3fcf40c4ad7867dd0e712a8de76e364f2e24f3ef253bd4bbc5927e2"
+    "src/paw_medals/seed/selfies/walk-5.png": "40c4d0a8e35a00755da4a706a74893f34609f60b06c579a6d6e2d1b549e6d0a1"
   },
   "sources": {
     "brand/adaptive-background.svg": "98b056a049dc255abc722975c35e524c956f39fb2863e41a44dd7a2e077f38e8",
@@ -57,8 +57,8 @@
     "rewards/podium-3.svg": "0748c1c00f03b9249ce7c991479771752126f23ff390f07c0e1db476bcd98992",
     "selfies/walk-1.svg": "e9551a77dd26bc1137dd80a1ec2c8a52c217c244f509de3265eb95e809ab59c5",
     "selfies/walk-2.svg": "f32398dc266f84b31d18d9d723ca15a46001763d74955a3d2cbd70485e1902a4",
-    "selfies/walk-3.svg": "3ad5251467768f005725a10c7e07be4bab952af9d741e35df03e8ee8dcb67942",
+    "selfies/walk-3.svg": "b0acbea7bdedbd5a80de739e297b799826b99b8eca4bec777bd0e7cc971a0c95",
     "selfies/walk-4.svg": "8afb7efd7fb1e9ba58355ff6f91436295aa082a3de63c3df94d276f4dfbc2448",
-    "selfies/walk-5.svg": "325c63da3685336d9811e6640e7cdd2d521d8b6c02b20b9213a699b0a06ec95f"
+    "selfies/walk-5.svg": "ae97850f67f7c3e3149b02d15fe96ef42a84f620d36941eb2b3418cb9670181b"
   }
 }
