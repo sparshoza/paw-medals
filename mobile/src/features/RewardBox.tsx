@@ -97,7 +97,13 @@ function DeskLink() {
 function Item({ icon, text }: { icon: ReactNode; text: string }) {
   return (
     <View style={styles.item}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {/* One 32 px slot for the 32 px badges and the 24 px icons alike, so every text starts at x 64. */}
+      <View
+        testID="box-item-icon"
+        style={styles.itemIcon}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         {icon}
       </View>
       <AppText variant="body">{text}</AppText>
@@ -268,6 +274,7 @@ const styles = StyleSheet.create({
   fill: { width: "100%", height: "100%" },
   list: { gap: space.s12 },
   item: { flexDirection: "row", alignItems: "center", gap: space.s12 },
+  itemIcon: { width: space.s32, alignItems: "center" },
   shipping: { gap: space.s8 },
   link: { minHeight: size.touch, justifyContent: "center", alignSelf: "flex-start" },
   underline: { textDecorationLine: "underline" },
