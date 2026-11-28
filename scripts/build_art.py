@@ -54,7 +54,21 @@ class Raster(NamedTuple):
     background: str | None
 
 
-RASTERS: list[Raster] = []
+_SELFIE_BACKGROUNDS = {1: "#3657E8", 2: "#FFA63D", 3: "#EEF1FF", 4: "#2C48C9"}
+
+RASTERS: list[Raster] = [
+    Raster(
+        f"selfies/walk-{n}.svg",
+        [
+            ROOT / "mobile" / "assets" / "demo-selfies" / f"walk-{n}.png",
+            ROOT / "src" / "paw_medals" / "seed" / "selfies" / f"walk-{n}.png",
+        ],
+        480,
+        480,
+        bg,
+    )
+    for n, bg in _SELFIE_BACKGROUNDS.items()
+]
 
 
 def _local(tag: str) -> str:

@@ -139,3 +139,23 @@ def test_changed_raster_size_is_stale_and_rebuilt(
     assert build_art.build(None) == 0
     with Image.open(out) as im:
         assert im.mode == "RGB"
+
+
+def test_selfie_rasters_pair() -> None:
+    manifest = build_art._load_manifest()
+    for n in range(1, 5):
+        paths = [
+            ROOT / "mobile" / "assets" / "demo-selfies" / f"walk-{n}.png",
+            ROOT / "src" / "paw_medals" / "seed" / "selfies" / f"walk-{n}.png",
+        ]
+        assert paths[0].read_bytes() == paths[1].read_bytes()
+        for p in paths:
+            with Image.open(p) as im:
+                assert im.mode == "RGB"
+                assert im.size == (480, 480)
+        matching = [r for r in build_art.RASTERS if r.src == f"selfies/walk-{n}.svg"]
+        assert len(matching) == 1
+        assert sorted(matching[0].outs) == sorted(paths)
+        assert (matching[0].width, matching[0].height) == (480, 480)
+        for p in paths:
+            assert build_art._out_key(p) in manifest["rasters"]

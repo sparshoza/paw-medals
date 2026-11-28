@@ -1,5 +1,14 @@
 {
-  "rasters": {},
+  "rasters": {
+    "mobile/assets/demo-selfies/walk-1.png": "f3603ea082e11d029017c0f6ed4674c490f434f72030d52a63a8a53eb04426c0",
+    "mobile/assets/demo-selfies/walk-2.png": "c62dd2c142ede253eeee69a30e2672c8dbde33be01ba01576f1ac4496c6c76fb",
+    "mobile/assets/demo-selfies/walk-3.png": "2c88c5abdfe439ce25a9de124bbb6ebd9c8d92fff743e43d91b4e5c1c3f8e89e",
+    "mobile/assets/demo-selfies/walk-4.png": "2c08bf0dfa443106034ac65be8c1d42c41948db1cc8c38e169a6417e87ae9b89",
+    "src/paw_medals/seed/selfies/walk-1.png": "f3603ea082e11d029017c0f6ed4674c490f434f72030d52a63a8a53eb04426c0",
+    "src/paw_medals/seed/selfies/walk-2.png": "c62dd2c142ede253eeee69a30e2672c8dbde33be01ba01576f1ac4496c6c76fb",
+    "src/paw_medals/seed/selfies/walk-3.png": "2c88c5abdfe439ce25a9de124bbb6ebd9c8d92fff743e43d91b4e5c1c3f8e89e",
+    "src/paw_medals/seed/selfies/walk-4.png": "2c08bf0dfa443106034ac65be8c1d42c41948db1cc8c38e169a6417e87ae9b89"
+  },
   "sources": {
     "dogs/giant-senior.svg": "07cd8716be07aa17ea271b7386935248db8079e087a93fed97b29b77ae712b02",
     "dogs/giant.svg": "982799dfee8313412de5fc54f688c92670ee87fbe166a3b7f60dc07a696461e6",
@@ -10,6 +19,10 @@
     "dogs/small-senior.svg": "1f3326a50d320e2a00b56742d33142f5688ca119f51a7adc849ca423eba6f02f",
     "dogs/small.svg": "3fb5fa3c7c480223e407cb471aa7ec42cc8d1751a2310c6ed8a1460f06810750",
     "dogs/toy-senior.svg": "c23f782eb7d81f9b40972701331e92ab7f12d3ad9756e75ea95c6875296248a7",
-    "dogs/toy.svg": "b08f2e252ba9d58930fa0fe48bf38b7e897c662c976bc979a32dfe9fadd4ba78"
+    "dogs/toy.svg": "b08f2e252ba9d58930fa0fe48bf38b7e897c662c976bc979a32dfe9fadd4ba78",
+    "selfies/walk-1.svg": "fbbb1522cfe85624279d807aaf1076a7e65c841138fde32c2e55a44edc8193f6",
+    "selfies/walk-2.svg": "dbd4e3ac91e38e0b791bb56bd384c18956e3c4f09545ae20aaadeee3356a5c45",
+    "selfies/walk-3.svg": "e87361de3d9f86f92d3c366a6535005ca8661af2fa5eb8f7f883c80bd3e73d4d",
+    "selfies/walk-4.svg": "11d3733b6be29764360027f740b6bf66391c798d98519f46a5188b7acbf31c27"
   }
 }
