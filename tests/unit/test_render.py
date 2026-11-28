@@ -254,7 +254,6 @@ def test_art_ships_in_wheel(tmp_path: pytest.TempPathFactory) -> None:
     import os
     import shutil
     import subprocess
-    import sys
     import zipfile
     from pathlib import Path
 
