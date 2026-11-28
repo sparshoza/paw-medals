@@ -7,7 +7,7 @@ import type { components } from "../../src/api/schema";
 import { RouteTrace } from "../../src/art/RouteTrace";
 import { trackDistanceM, type GeoPoint } from "../../src/domain/geo";
 import { durationText, localToday, metresToMilesText, spokenDuration } from "../../src/domain/units";
-import { activeEnrollment, StampCard } from "../../src/features/StampCard";
+import { activeEnrollment, openEnrollment, StampCard } from "../../src/features/StampCard";
 import { WalkResultCard } from "../../src/features/WalkResultCard";
 import { useActiveDog } from "../../src/features/useActiveDog";
 import { useLogWalk } from "../../src/features/useLogWalk";
@@ -169,7 +169,12 @@ function Walk({ dog }: { dog: DogOut }) {
           newStamps={logged.newStamps}
           onDone={goHome}
         />
-        {active ? <StampCard enrollment={active} dogName={dog.name} size="card" /> : null}
+        {active ? <StampCard
+            enrollment={active}
+            dogName={dog.name}
+            size="card"
+            {...(active.progress_m >= active.goal_m ? { onPress: () => openEnrollment(active) } : {})}
+          /> : null}
       </>
     );
   }

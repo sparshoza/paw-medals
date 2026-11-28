@@ -28,6 +28,7 @@ const routes = {
   "(tabs)/race": () => <Text>Race page</Text>,
   "(tabs)/dog": () => <Text>Dog page</Text>,
   "walks/new": () => <Text>Hand entry page</Text>,
+  "enrollments/[enrollmentId]/finish": () => <Text>Finish selfie page</Text>,
   index: () => <Text>Landing</Text>,
 };
 
@@ -131,6 +132,30 @@ describe("tracked walk on web", () => {
     expect(await screen.findByText(`Biscuit has ${metresToMilesText(left)} miles to go`)).toBeTruthy();
     expect(screen.getByText("100 Mile Challenge")).toBeTruthy();
     expect(screen.queryByText("50 Mile Challenge")).toBeNull();
+  });
+
+  test("a walk that reaches the goal offers the finish selfie and the button opens it", async () => {
+    jest.useFakeTimers();
+    let posted = 0;
+    const c = fakeApi({
+      "GET /api/v1/dogs": () => [biscuit],
+      "GET /api/v1/enrollments": () => [
+        { ...personaEnrollment, progress_m: posted > 0 ? personaEnrollment.goal_m : personaEnrollment.goal_m - 100 },
+      ],
+      "POST /api/v1/walks": ({ body }) => {
+        posted = (body as { distance_m: number }).distance_m;
+        return { credited_m: posted, flagged: false };
+      },
+    });
+    await openWeb(c);
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: "Finish the walk" }));
+    await screen.findByText(/Counted/);
+    expect(await screen.findByText("Biscuit did it. One photo to finish.")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: "Take the finish selfie" }));
+    expect(await screen.findByText("Finish selfie page")).toBeTruthy();
   });
 
   test("with no challenge running the end screen has no stamp card", async () => {

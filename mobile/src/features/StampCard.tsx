@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { components } from "../api/schema";
 import { StampRoute } from "../art/StampRoute";
@@ -36,6 +37,17 @@ export function activeEnrollment(list: EnrollmentSummary[] | undefined, dogId: s
   return (list ?? [])
     .filter((e) => e.dog_id === dogId && e.finished_at === null)
     .sort((a, b) => share(b) - share(a))[0];
+}
+
+/** Where a stamp card goes: the reward box once finished, the finish selfie at the goal, else the challenge. */
+export function openEnrollment(e: EnrollmentSummary) {
+  if (e.finished_at !== null) {
+    router.push({ pathname: "/enrollments/[enrollmentId]/reward", params: { enrollmentId: e.id } });
+  } else if (e.progress_m >= e.goal_m) {
+    router.push({ pathname: "/enrollments/[enrollmentId]/finish", params: { enrollmentId: e.id } });
+  } else {
+    router.push({ pathname: "/enrollments/[enrollmentId]", params: { enrollmentId: e.id } });
+  }
 }
 
 /** The marigold card: everything on it is navy. */
