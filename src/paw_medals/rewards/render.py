@@ -223,13 +223,15 @@ def render_podium_print(
             x = 600 + (i - 4) * 44
             draw.ellipse((x - 9, 641, x + 9, 659), fill=WHITE)
     name, name_font = fit_caption(draw, dog_name, 1000, 110, "BricolageGrotesque", BOLD)
-    _text_centered(draw, 600, 760 + _shrink_offset(110, name_font), name, name_font, WHITE)
-    race, race_font = fit_caption(
-        draw, f"{race_title}, {board_label(board)}", 1040, 52, "Inter", REGULAR
-    )
-    _text_centered(draw, 600, 925, race, race_font, WHITE)
+    _text_centered(draw, 600, 735 + _shrink_offset(110, name_font), name, name_font, WHITE)
+    # The race and the division on two lines at 68 px, so they still read at about 16 px when the
+    # print is shown 280 px wide (one line at 52 px read at about 11 px).
+    race, race_font = fit_caption(draw, race_title, 1040, 68, "Inter", REGULAR)
+    _text_centered(draw, 600, 870, race, race_font, WHITE)
+    division, division_font = fit_caption(draw, board_label(board), 1040, 68, "Inter", REGULAR)
+    _text_centered(draw, 600, 950, division, division_font, WHITE)
     # White, not yellow: yellow on cobalt (4.0:1) is for large text only, and this shows small.
     _text_centered(
-        draw, 600, 1020, format_elapsed(elapsed_s), load_font("Inter", 64, MEDIUM), WHITE
+        draw, 600, 1060, format_elapsed(elapsed_s), load_font("Inter", 64, MEDIUM), WHITE
     )
     return _png(canvas)

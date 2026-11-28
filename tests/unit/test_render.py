@@ -154,6 +154,44 @@ def test_podium_print_has_no_uppercase_label_and_a_white_time(
     assert ("33:44", "#FFFFFF") in {(t, fill) for t, _, fill in seen}
 
 
+def _drawn(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, int, tuple[int, int, int, int]]]:
+    """Records every centred text drawn: (text, font size, ink box on the canvas)."""
+    from paw_medals.rewards import render
+
+    seen: list[tuple[str, int, tuple[int, int, int, int]]] = []
+    real = render._text_centered
+
+    def spy(draw: ImageDraw.ImageDraw, cx: int, y: int, text: str, font: object, fill: str) -> None:
+        left, top, right, bottom = draw.textbbox((0, 0), text, font=font)  # type: ignore[arg-type]
+        x = cx - (right - left) // 2
+        size = int(getattr(font, "size", 0))
+        seen.append((text, size, (x + int(left), y + int(top), x + int(right), y + int(bottom))))
+        real(draw, cx, y, text, font, fill)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(render, "_text_centered", spy)
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("board", "rank", "division"),
+    [("medium", 2, "Medium division"), ("senior", 1, "Senior"), ("medium", 5, "Medium division")],
+)
+def test_podium_division_line_is_1_3_times_larger_and_stays_in_its_box(
+    monkeypatch: pytest.MonkeyPatch, board: str, rank: int, division: str
+) -> None:
+    """At 52 px it read about 11 px on a 280 px print; 1.3 times is 68 px (about 16 px there)."""
+    seen = _drawn(monkeypatch)
+    render_podium_print("Biscuit", "Dog 5K, Nov 27 to Dec 3", board, rank, 2024)
+    sizes = {text: size for text, size, _ in seen}
+    assert sizes[division] >= 68
+    assert sizes["Dog 5K, Nov 27 to Dec 3"] >= 68
+    boxes = sorted((box for _, _, box in seen), key=lambda b: b[1])
+    for left, top, right, bottom in boxes:
+        assert left >= 40 and right <= 1160 and top >= 0 and bottom <= 1170
+    for upper, lower in zip(boxes, boxes[1:], strict=False):
+        assert upper[3] < lower[1]  # no two lines overlap
+
+
 # --- art on the prints -------------------------------------------------------------------------
 
 
