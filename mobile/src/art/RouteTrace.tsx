@@ -166,6 +166,8 @@ function CurrentMarker({ x, y }: { x: number; y: number }) {
 
 const styles = StyleSheet.create({
   wrap: { width: "100%" },
-  fit: { flex: 1, alignItems: "center", justifyContent: "center" },
+  // A zero basis (not flex: 1, whose 0% basis is the content height inside a scroll view on the
+  // web): the drawing sized for the last box must not stop the box shrinking when space is taken.
+  fit: { flexGrow: 1, flexShrink: 1, flexBasis: 0, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   marker: { position: "absolute", left: 0, top: 0, width: MARKER, height: MARKER },
 });
