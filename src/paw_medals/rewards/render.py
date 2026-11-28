@@ -114,30 +114,50 @@ def distance_label(distance_m: int) -> str:
     return f"{km}K"
 
 
+def _paste_art(canvas: Image.Image, name: str, box: tuple[int, int, int, int]) -> None:
+    """Alpha-composite `assets/art/<name>.png` fitted (centred, aspect kept) into `box`."""
+    x0, y0, x1, y1 = box
+    with Image.open(ASSETS / "art" / f"{name}.png") as src:
+        art = ImageOps.contain(src.convert("RGBA"), (x1 - x0, y1 - y0))
+    canvas.paste(art, (x0 + (x1 - x0 - art.width) // 2, y0 + (y1 - y0 - art.height) // 2), art)
+
+
 def _tape(draw: ImageDraw.ImageDraw, cx: int, cy: int, slant: int) -> None:
-    draw.polygon(
-        [
-            (cx - 100 - slant, cy - 30),
-            (cx + 100 - slant, cy - 30),
-            (cx + 100 + slant, cy + 30),
-            (cx - 100 + slant, cy + 30),
-        ],
-        fill=MARIGOLD,
-    )
+    """Cobalt parallelogram over a navy copy grown 8 px tall and 11 px wide (sticker outline)."""
+    grow, lean = 8, 3
+
+    def shape(g: int, k: int) -> list[tuple[int, int]]:
+        return [
+            (cx - 100 - slant - g - k, cy - 30 - g),
+            (cx + 100 - slant + g - k, cy - 30 - g),
+            (cx + 100 + slant + g + k, cy + 30 + g),
+            (cx - 100 + slant - g + k, cy + 30 + g),
+        ]
+
+    draw.polygon(shape(grow, lean), fill=NAVY)
+    draw.polygon(shape(0, 0), fill=COBALT)
+
+
+def _shrink_offset(start: int, font: Font) -> int:
+    """Half the size a fitted line lost, so a shrunk line stays centred in its original band."""
+    size = int(getattr(font, "size", start))
+    return (start - size) // 2
 
 
 def render_framed_print(selfie_png: bytes, caption: str) -> bytes:
-    """1200x1500 taped-photo print: white border, finish selfie, handwritten caption."""
+    """1200x1500 taped-photo print: outlined white frame, square finish selfie, caption."""
     canvas = Image.new("RGB", (1200, 1500), YELLOW)
     draw = ImageDraw.Draw(canvas)
-    draw.rectangle((100, 120, 1100, 1400), fill=WHITE)
+    draw.rectangle((92, 122, 1107, 1377), fill=NAVY)
+    draw.rectangle((100, 130, 1099, 1369), fill=WHITE)
+    draw.rectangle((144, 174, 1055, 1085), fill=NAVY)
     with Image.open(io.BytesIO(selfie_png)) as src:
         photo = ImageOps.exif_transpose(src).convert("RGB")
-    canvas.paste(ImageOps.fit(photo, (900, 1000)), (150, 170))
-    _tape(draw, 200, 120, 24)
-    _tape(draw, 1000, 120, -24)
+    canvas.paste(ImageOps.fit(photo, (900, 900)), (150, 180))
+    _tape(draw, 200, 130, 24)
+    _tape(draw, 1000, 130, -24)
     text, font = fit_caption(draw, caption, 880, 96)
-    _text_centered(draw, 600, 1230, text, font, NAVY)
+    _text_centered(draw, 600, 1160 + _shrink_offset(96, font), text, font, NAVY)
     return _png(canvas)
 
 
@@ -145,19 +165,22 @@ def render_reward_card(dog_name: str, title: str, distance_label: str, finished_
     """1200x800 marigold card, edge to edge (the app shows it with square corners).
 
     The dog's name leads; "Finisher" sits under it in sentence case, never as an uppercase label
-    above it.
+    above it. The medal and the collar charm flank the distance pill and never move: only the
+    name and title shrink.
     """
     canvas = Image.new("RGB", (1200, 800), MARIGOLD)
     draw = ImageDraw.Draw(canvas)
     name, name_font = fit_caption(draw, dog_name, 960, 150, "BricolageGrotesque", BOLD)
-    _text_centered(draw, 600, 90, name, name_font, NAVY)
-    _text_centered(draw, 600, 280, "Finisher", load_font("Inter", 56, MEDIUM), NAVY)
+    _text_centered(draw, 600, 70 + _shrink_offset(150, name_font), name, name_font, NAVY)
+    _text_centered(draw, 600, 262, "Finisher", load_font("Inter", 56, MEDIUM), NAVY)
     heading, heading_font = fit_caption(draw, title, 960, 64, "Inter", MEDIUM)
-    _text_centered(draw, 600, 380, heading, heading_font, NAVY)
-    badge_font = load_font("BricolageGrotesque", 72, BOLD)
-    badge_w = _width(draw, distance_label, badge_font) + 100
+    _text_centered(draw, 600, 350, heading, heading_font, NAVY)
+    _paste_art(canvas, "medal-on-navy", (40, 450, 360, 770))
+    _paste_art(canvas, "charm-on-navy", (840, 450, 1160, 770))
+    label, badge_font = fit_caption(draw, distance_label, 340, 72, "BricolageGrotesque", BOLD)
+    badge_w = _width(draw, label, badge_font) + 100
     draw.rounded_rectangle((600 - badge_w // 2, 510, 600 + badge_w // 2, 620), radius=55, fill=NAVY)
-    _text_centered(draw, 600, 520, distance_label, badge_font, YELLOW)
+    _text_centered(draw, 600, 520, label, badge_font, YELLOW)
     stamp = f"{finished_on:%B} {finished_on.day}, {finished_on.year}"
     _text_centered(draw, 600, 660, stamp, load_font("Inter", 40), NAVY)
     return _png(canvas)
@@ -188,19 +211,25 @@ def render_podium_print(
     """1200x1200 podium print: big place, dog, race and finishing time."""
     canvas = Image.new("RGB", (1200, 1200), COBALT)
     draw = ImageDraw.Draw(canvas)
-    # No label above the place: the big ordinal on the yellow disc says it.
-    draw.ellipse((300, 160, 900, 760), fill=YELLOW)
-    place = _ordinal(rank)
-    place_font = load_font("BricolageGrotesque", 260, BOLD)
-    _text_centered(draw, 600, 360, place, place_font, NAVY)
+    if rank <= 3:
+        _paste_art(canvas, f"podium-{rank}-on-navy", (340, 60, 860, 580))
+        place_font = load_font("BricolageGrotesque", 120, BOLD)
+        _text_centered(draw, 600, 590, f"{_ordinal(rank)} place", place_font, YELLOW)
+    else:
+        # No art below the podium: the ordinal alone, over nine dots.
+        place, place_font = fit_caption(draw, _ordinal(rank), 900, 420, "BricolageGrotesque", BOLD)
+        _text_centered(draw, 600, 140 + _shrink_offset(420, place_font), place, place_font, YELLOW)
+        for i in range(9):
+            x = 600 + (i - 4) * 44
+            draw.ellipse((x - 9, 641, x + 9, 659), fill=WHITE)
     name, name_font = fit_caption(draw, dog_name, 1000, 110, "BricolageGrotesque", BOLD)
-    _text_centered(draw, 600, 850, name, name_font, WHITE)
+    _text_centered(draw, 600, 760 + _shrink_offset(110, name_font), name, name_font, WHITE)
     race, race_font = fit_caption(
         draw, f"{race_title}, {board_label(board)}", 1040, 52, "Inter", REGULAR
     )
-    _text_centered(draw, 600, 990, race, race_font, WHITE)
+    _text_centered(draw, 600, 925, race, race_font, WHITE)
     # White, not yellow: yellow on cobalt (4.0:1) is for large text only, and this shows small.
     _text_centered(
-        draw, 600, 1070, format_elapsed(elapsed_s), load_font("Inter", 64, MEDIUM), WHITE
+        draw, 600, 1020, format_elapsed(elapsed_s), load_font("Inter", 64, MEDIUM), WHITE
     )
     return _png(canvas)

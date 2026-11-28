@@ -147,3 +147,134 @@ def test_podium_print_has_no_uppercase_label_and_a_white_time(
     assert not any(t.isupper() and len(t) > 1 for t, _, _ in seen)
     # Yellow on cobalt is 4.0:1, allowed only for large text; the time is white.
     assert ("33:44", "#FFFFFF") in {(t, fill) for t, _, fill in seen}
+
+
+# --- art on the prints -------------------------------------------------------------------------
+
+
+def _art_size(name: str) -> tuple[int, int]:
+    from paw_medals.rewards.render import ASSETS
+
+    with Image.open(ASSETS / "art" / f"{name}.png") as im:
+        return im.size
+
+
+def test_art_rasters_exist_with_alpha() -> None:
+    from paw_medals.rewards.render import ASSETS
+
+    for name, size in {
+        "medal-on-navy": 320,
+        "charm-on-navy": 320,
+        "podium-1-on-navy": 520,
+        "podium-2-on-navy": 520,
+        "podium-3-on-navy": 520,
+    }.items():
+        with Image.open(ASSETS / "art" / f"{name}.png") as im:
+            assert im.mode == "RGBA"
+            assert im.size == (size, size)
+            assert im.getpixel((0, 0))[3] == 0
+
+
+def test_paste_art_composites_with_alpha() -> None:
+    from paw_medals.rewards.render import _paste_art
+
+    canvas = Image.new("RGB", (700, 700), "#FFA63D")
+    _paste_art(canvas, "medal-on-navy", (40, 40, 360, 360))
+    assert canvas.getpixel((41, 41)) == (0xFF, 0xA6, 0x3D)  # transparent corner keeps the ground
+    inside = {canvas.getpixel((x, y)) for x in range(40, 360, 8) for y in range(40, 360, 8)}
+    assert len(inside) > 3
+
+
+def test_reward_card_shows_medal_and_charm_art() -> None:
+    img = _open(
+        render_reward_card("Biscuit", "100 Mile Challenge", "100 miles", date(2026, 11, 27))
+    )
+    marigold = (0xFF, 0xA6, 0x3D)
+    for box in ((40, 450, 360, 770), (840, 450, 1160, 770)):
+        pixels = {
+            img.convert("RGB").getpixel((x, y))
+            for x in range(box[0], box[2], 6)
+            for y in range(box[1], box[3], 6)
+        }
+        assert len(pixels - {marigold}) >= 3
+
+
+def test_podium_print_uses_rank_art() -> None:
+    prints = [
+        _open(render_podium_print("Biscuit", "Dog 5K", "medium", r, 2024)).convert("RGB")
+        for r in (1, 2, 3, 4)
+    ]
+    art_box = (340, 60, 860, 580)
+    crops = [p.crop(art_box).tobytes() for p in prints[:3]]
+    assert len(set(crops)) == 3
+    assert prints[3].size == (1200, 1200)
+    # Rank 4 has no art: the art box holds only cobalt and the big yellow ordinal.
+    cobalt, yellow = (0x36, 0x57, 0xE8), (0xFF, 0xD2, 0x7A)
+    colours = {c for _, c in prints[3].crop(art_box).getcolors(maxcolors=100_000) or []}
+    assert (0x1C, 0x1F, 0x3B) not in colours
+    assert cobalt in colours and yellow in colours
+
+
+def test_long_name_never_overlaps_the_art(monkeypatch: pytest.MonkeyPatch) -> None:
+    from paw_medals.rewards import render
+
+    drawn: list[tuple[str, int, int, int]] = []  # text, x centre, y, width
+    real = render._text_centered
+
+    def spy(draw: ImageDraw.ImageDraw, cx: int, y: int, text: str, font: object, fill: str) -> None:
+        left, top, right, bottom = draw.textbbox(
+            (cx - render._width(draw, text, font) // 2, y), text, font=font
+        )  # type: ignore[arg-type]
+        drawn.append((text, left, top, right))
+        drawn.append((text + "|b", left, bottom, bottom))
+        real(draw, cx, y, text, font, fill)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(render, "_text_centered", spy)
+    long_name = "W" * 40
+    render_reward_card(
+        long_name, "The Great Coast Path Challenge Of Doom", "1000 miles", date(2026, 9, 30)
+    )
+    art_top = 450
+    boxes = [(40, 450, 360, 770), (840, 450, 1160, 770)]
+    for text, left, top, right in drawn:
+        if text.endswith("|b"):
+            continue
+        bottom = next(t for t in drawn if t[0] == text + "|b")[1]
+        if bottom <= art_top:
+            continue  # above the art row
+        for b in boxes:
+            assert right <= b[0] or left >= b[2] or bottom <= b[1] or top >= b[3], text
+    # name and title sit wholly above the art row
+    for text, _, _, _ in drawn:
+        if text.startswith("W") and not text.endswith("|b"):
+            assert next(t for t in drawn if t[0] == text + "|b")[1] <= art_top
+
+
+def test_art_ships_in_wheel(tmp_path: pytest.TempPathFactory) -> None:
+    import os
+    import shutil
+    import subprocess
+    import sys
+    import zipfile
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    uv_bin = os.environ.get("UV") or shutil.which("uv")  # `uv run` exports UV
+    if not uv_bin:
+        pytest.skip("uv is not reachable from this interpreter")
+    uv = [uv_bin]
+    done = subprocess.run(  # noqa: S603
+        [*uv, "build", "--wheel", "--offline", "-o", str(tmp_path)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        pytest.skip(f"wheel build needs the network: {done.stderr[-200:]}")
+    wheel = next(Path(str(tmp_path)).glob("*.whl"))
+    names = set(zipfile.ZipFile(wheel).namelist())
+    for name in ("medal-on-navy", "charm-on-navy", "podium-1-on-navy"):
+        assert f"paw_medals/rewards/assets/art/{name}.png" in names
+    assert "paw_medals/rewards/assets/Inter.ttf" in names
+    assert "paw_medals/seed/selfies/walk-1.png" in names

@@ -100,6 +100,19 @@ RASTERS += [
     Raster("brand/favicon.svg", [_ASSETS / "favicon.png"], 48, 48, None),
 ]
 
+# Art the server-rendered prints paste (rewards/render.py), at the size the print uses.
+_PRINT_ART = ROOT / "src" / "paw_medals" / "rewards" / "assets" / "art"
+RASTERS += [
+    Raster(f"rewards/{name}.svg", [_PRINT_ART / f"{name}.png"], size, size, None)
+    for name, size in (
+        ("medal-on-navy", 320),
+        ("charm-on-navy", 320),
+        ("podium-1-on-navy", 520),
+        ("podium-2-on-navy", 520),
+        ("podium-3-on-navy", 520),
+    )
+]
+
 
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
