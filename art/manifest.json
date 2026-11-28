@@ -1,6 +1,15 @@
 {
   "rasters": {},
   "sources": {
-    "dogs/medium.svg": "006699334cc22067244623a605f57181f4cab626b9f354f194b226fededbc740"
+    "dogs/giant-senior.svg": "07cd8716be07aa17ea271b7386935248db8079e087a93fed97b29b77ae712b02",
+    "dogs/giant.svg": "982799dfee8313412de5fc54f688c92670ee87fbe166a3b7f60dc07a696461e6",
+    "dogs/large-senior.svg": "1af6aa0f845ea3fef82a7a9b3411a364a4ead528d3ae4332b12e9859ed8e6f9e",
+    "dogs/large.svg": "2164536da9f78a15ed6414ec09d9a1a97acefaacdea9773bb38495768e41fa02",
+    "dogs/medium-senior.svg": "e766d3a63c351eb07d22034e21338fa78df5a64bffb10b3974a983725d766eea",
+    "dogs/medium.svg": "009ec1980c5b9840a99b99bdd9e175eb77c0b44cbd31c851c8dafe32ff4307ba",
+    "dogs/small-senior.svg": "1f3326a50d320e2a00b56742d33142f5688ca119f51a7adc849ca423eba6f02f",
+    "dogs/small.svg": "3fb5fa3c7c480223e407cb471aa7ec42cc8d1751a2310c6ed8a1460f06810750",
+    "dogs/toy-senior.svg": "c23f782eb7d81f9b40972701331e92ab7f12d3ad9756e75ea95c6875296248a7",
+    "dogs/toy.svg": "b08f2e252ba9d58930fa0fe48bf38b7e897c662c976bc979a32dfe9fadd4ba78"
   }
 }

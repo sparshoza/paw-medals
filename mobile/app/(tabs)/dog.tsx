@@ -112,6 +112,7 @@ function DogCard({
           <View style={styles.art}>
             <DogIllustration
               division={dog.division as Division}
+              senior={dog.senior}
               size={72}
               ground={index % 2 === 0 ? "cobalt" : "marigold"}
             />

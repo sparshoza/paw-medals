@@ -28,7 +28,7 @@ export function DogChip({ dog, onPress }: { dog: DogOut; onPress?(): void }) {
         style={[styles.chip, focused && styles.focus]}
       >
         <View style={styles.art}>
-          <DogIllustration division={dog.division as Division} size={48} ground="cobalt" />
+          <DogIllustration division={dog.division as Division} senior={dog.senior} size={48} ground="cobalt" />
         </View>
         <View style={styles.text}>
           <AppText variant="bodyStrong">{dog.name}</AppText>

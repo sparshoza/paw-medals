@@ -35,8 +35,9 @@ ALLOWED_ELEMENTS = frozenset(
     {"svg", "title", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon"}
 )
 _PALETTE = (
-    "#1C1F3B #F4F6FC #FFFFFF #3657E8 #2C48C9 #FFA63D #C8402B #FFD27A #FFC27A #2A2F55 #E4E8F7 "
-    "#4A4E73 #C9CFE6 #7C82A8 #EEF1FF #F0C896 #D08B45 #9A5B2E #6B3F26 #F3C7A2 #C98B5E #8A5536"
+    "#1C1F3B #F4F6FC #FFFFFF #3657E8 #2C48C9 #FFA63D #C8402B #FFD27A #FFC27A #2A2F55 "
+    "#E4E8F7 #A9B2C8 #4A4E73 #C9CFE6 #7C82A8 #EEF1FF "
+    "#F0C896 #D08B45 #9A5B2E #6B3F26 #F3C7A2 #C98B5E #8A5536"
 )
 ALLOWED_COLOURS: frozenset[str] = frozenset(_PALETTE.upper().split())
 BANNED_ATTRIBUTES = frozenset({"id", "style", "filter", "mask", "clip-path", "href"})

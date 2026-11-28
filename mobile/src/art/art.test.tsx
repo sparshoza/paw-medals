@@ -123,6 +123,11 @@ describe("decorative art", () => {
     expect(screen.getByTestId("dog-small", { hidden: true })).toBeTruthy();
     expect(screen.getByLabelText("November 5K Medal")).toBeTruthy();
   });
+
+  test("a senior dog gets the senior test id", async () => {
+    await render(<DogIllustration division="small" senior size={48} ground="cobalt" />);
+    expect(screen.getByTestId("dog-small-senior", { hidden: true })).toBeTruthy();
+  });
 });
 
 describe("SvgArt", () => {
