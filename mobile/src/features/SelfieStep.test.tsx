@@ -136,7 +136,7 @@ describe("web demo", () => {
     expect(fileOf(screen.getByTestId("attached-photo", { includeHiddenElements: true }))).toBe("walk-5.png");
   });
 
-  test("while the dog is unknown the fan is empty and no dog is promised", async () => {
+  test("while the dog is unknown the fan is empty, no dog is promised and the button waits", async () => {
     const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
     await mount(api, { division: undefined });
     await screen.findByRole("button", { name: "Use a demo photo" });
@@ -146,9 +146,12 @@ describe("web demo", () => {
         "On the phone app this step opens the live camera. The demo attaches an invented picture instead, never yours.",
       ),
     ).toBeTruthy();
+    // No blank frame: the button waits for the dog's division.
+    expect(screen.getByRole("button", { name: "Use a demo photo" })).toBeDisabled();
+    expect(screen.getByText("Loading your dog's details")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
-    await screen.findByText("Demo photo attached");
-    expect(screen.queryByTestId("attached-photo", { includeHiddenElements: true })).toBeNull();
+    expect(api.calls).toHaveLength(0);
+    expect(screen.queryByText("Demo photo attached")).toBeNull();
   });
 
   describe("fan fits the column inside the 20 px gutters", () => {

@@ -5,6 +5,7 @@ import RunSelfie from "../../app/runs/[runId]/selfie";
 import { config } from "../../src/config";
 import { reanchor } from "../../src/domain/geo";
 import { isWeb } from "../../src/platform";
+import { pressDemoPhoto } from "../demoPhoto";
 import { fakeApi, problemResponse } from "../fakeApi";
 import { session } from "../fixtures";
 import { renderScreen } from "../render";
@@ -67,7 +68,7 @@ test("start attaches a demo photo, marks it done and opens the live run", async 
   const h1 = await screen.findByRole("header", { name: "A photo of you two at the start line" });
   expect(h1.props["aria-level"]).toBe(1);
   expect(screen.queryByRole("header", { name: "Selfie" })).toBeNull();
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
@@ -87,7 +88,7 @@ test("the fan and the attached photo picture a dog of the run's division", async
     ]),
   );
   expect(screen.getByText(/an invented picture of a small dog instead, never yours\./)).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await screen.findByText("Demo photo attached");
   expect(fileOf(screen.getByTestId("attached-photo", { includeHiddenElements: true }))).toBe("walk-5.png");
 });
@@ -98,7 +99,7 @@ test("finish posts the finish once and lands on the result", async () => {
     "POST /api/v1/runs/:id/finish": () => ({}),
   });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=finish`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   const go = await screen.findByRole("button", { name: "Continue" });
   await fireEvent.press(go);
   await fireEvent.press(go);
@@ -109,7 +110,7 @@ test("finish posts the finish once and lands on the result", async () => {
 test("a finished run sends the visitor to the result", async () => {
   const api = withRun({ "POST /api/v1/demo/selfies": () => problemResponse(409, "no-active-session") });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   expect(await screen.findByText("Result page")).toBeTruthy();
 });
 
@@ -135,7 +136,7 @@ test("with no stored run, start still records the photo so resume does not ask a
   await AsyncStorage.removeItem(`run:${RUN}`);
   const api = withRun({ "POST /api/v1/demo/selfies": () => SELFIE, "GET /api/v1/runs": () => [summary] });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
@@ -146,7 +147,7 @@ test("with no stored run, the record takes the run's start time from the server,
   await AsyncStorage.removeItem(`run:${RUN}`);
   const api = withRun({ "POST /api/v1/demo/selfies": () => SELFIE, "GET /api/v1/runs": () => [summary] });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   const saved = JSON.parse((await AsyncStorage.getItem(`run:${RUN}`)) ?? "{}");
@@ -162,7 +163,7 @@ test("with no stored run and no run list, nothing is written from the phone cloc
     "GET /api/v1/runs": () => problemResponse(503, "unavailable"),
   });
   await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=start`, api, session: live });
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Live page")).toBeTruthy();
   expect(await AsyncStorage.getItem(`run:${RUN}`)).toBeNull();
@@ -194,7 +195,7 @@ describe("finishing with GPS points still stored", () => {
   async function finishWith(api: ReturnType<typeof fakeApi>) {
     await AsyncStorage.setItem(`run:${RUN}`, JSON.stringify(gpsStored));
     await renderScreen(routes, { initialUrl: `/runs/${RUN}/selfie?kind=finish`, api, session: live });
-    await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+    await pressDemoPhoto();
     await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   }
 

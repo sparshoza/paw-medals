@@ -206,6 +206,8 @@ function DemoPhotoStep({
             label="Use a demo photo"
             pendingLabel="Attaching"
             pending={pending}
+            disabled={!division}
+            disabledReason="Loading your dog's details"
             onPress={useDemoPhoto}
           />
           {extra}

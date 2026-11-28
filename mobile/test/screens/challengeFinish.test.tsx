@@ -1,6 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import FinishChallenge from "../../app/enrollments/[enrollmentId]/finish";
+import { pressDemoPhoto } from "../demoPhoto";
 import { fakeApi, problemResponse } from "../fakeApi";
 import { biscuit, personaEnrollment, session } from "../fixtures";
 import { renderScreen } from "../render";
@@ -34,7 +35,7 @@ function apiWith(finish: () => unknown) {
 }
 
 async function attachAndFinish() {
-  await fireEvent.press(await screen.findByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   await fireEvent.press(await screen.findByRole("button", { name: "Finish the challenge" }));
 }
@@ -51,7 +52,7 @@ test("shows the heading and posts the finish with the selfie id", async () => {
   // Biscuit is medium: the top of the fan and the attached frame are the medium selfie.
   const fan = screen.getAllByTestId("demo-photo", { includeHiddenElements: true });
   expect(fileOf(fan[fan.length - 1]!)).toBe("walk-1.png");
-  await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
+  await pressDemoPhoto();
   await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Finish photo attached")).toBeTruthy();
   expect(fileOf(screen.getByTestId("attached-photo", { includeHiddenElements: true }))).toBe("walk-1.png");
