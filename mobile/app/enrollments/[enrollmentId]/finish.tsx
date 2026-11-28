@@ -5,8 +5,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { problemMessage } from "../../../src/api/messages";
 import { asProblem, unwrap } from "../../../src/api/problem";
 import { qk, useDogs, useEnrollments } from "../../../src/api/queries";
+import type { Division } from "../../../src/domain/dogs";
 import { metresToMilesText } from "../../../src/domain/units";
+import { config } from "../../../src/config";
 import { AttachedPhoto, SelfieStep } from "../../../src/features/SelfieStep";
+import { isWeb } from "../../../src/platform";
+import { selfieMode } from "../../../src/run/camera";
 import { useApi } from "../../../src/session/session";
 import { AppText } from "../../../src/ui/AppText";
 import { Button } from "../../../src/ui/Button";
@@ -30,7 +34,11 @@ function Body({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
 
   const enrollment = list.data?.find((e) => e.id === id);
-  const dogName = dogs.data?.find((d) => d.id === enrollment?.dog_id)?.name ?? "Your dog";
+  const dog = dogs.data?.find((d) => d.id === enrollment?.dog_id);
+  const dogName = dog?.name ?? "Your dog";
+  // The demo attaches a picture of a dog of the enrolled dog's division; a real upload is not shown.
+  const division = dog?.division as Division | undefined;
+  const demoPhoto = selfieMode(isWeb(), config.demoMode) !== "cameraUpload";
   const reward = { pathname: "/enrollments/[enrollmentId]/reward", params: { enrollmentId: id } } as const;
   const stamps = { pathname: "/enrollments/[enrollmentId]", params: { enrollmentId: id } } as const;
 
@@ -93,12 +101,13 @@ function Body({ id }: { id: string }) {
               {`${dogName} walked ${Number(metresToMilesText(enrollment.goal_m))} miles`}
             </AppText>
             {selfieId ? (
-              <AttachedPhoto label="Finish photo attached" />
+              <AttachedPhoto label="Finish photo attached" division={demoPhoto ? division : undefined} />
             ) : (
               <SelfieStep
                 titled={false}
                 kind="finish"
                 target={{ enrollmentId: id }}
+                division={division}
                 onAttached={(sid) => {
                   setError(null);
                   setSelfieId(sid);
