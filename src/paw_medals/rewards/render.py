@@ -142,20 +142,22 @@ def render_framed_print(selfie_png: bytes, caption: str) -> bytes:
 
 
 def render_reward_card(dog_name: str, title: str, distance_label: str, finished_on: date) -> bytes:
-    """1200x800 marigold card on navy."""
-    canvas = Image.new("RGB", (1200, 800), NAVY)
+    """1200x800 marigold card, edge to edge (the app shows it with square corners).
+
+    The dog's name leads; "Finisher" sits under it in sentence case, never as an uppercase label
+    above it.
+    """
+    canvas = Image.new("RGB", (1200, 800), MARIGOLD)
     draw = ImageDraw.Draw(canvas)
-    draw.rounded_rectangle((60, 60, 1140, 740), radius=40, fill=MARIGOLD)
-    draw.rectangle((60, 60, 1140, 150), fill=COBALT)
-    _text_centered(draw, 600, 78, "FINISHER", load_font("BricolageGrotesque", 56, BOLD), WHITE)
     name, name_font = fit_caption(draw, dog_name, 960, 150, "BricolageGrotesque", BOLD)
-    _text_centered(draw, 600, 210, name, name_font, NAVY)
+    _text_centered(draw, 600, 90, name, name_font, NAVY)
+    _text_centered(draw, 600, 280, "Finisher", load_font("Inter", 56, MEDIUM), NAVY)
     heading, heading_font = fit_caption(draw, title, 960, 64, "Inter", MEDIUM)
-    _text_centered(draw, 600, 410, heading, heading_font, NAVY)
+    _text_centered(draw, 600, 380, heading, heading_font, NAVY)
     badge_font = load_font("BricolageGrotesque", 72, BOLD)
     badge_w = _width(draw, distance_label, badge_font) + 100
-    draw.rounded_rectangle((600 - badge_w // 2, 520, 600 + badge_w // 2, 630), radius=55, fill=NAVY)
-    _text_centered(draw, 600, 530, distance_label, badge_font, YELLOW)
+    draw.rounded_rectangle((600 - badge_w // 2, 510, 600 + badge_w // 2, 620), radius=55, fill=NAVY)
+    _text_centered(draw, 600, 520, distance_label, badge_font, YELLOW)
     stamp = f"{finished_on:%B} {finished_on.day}, {finished_on.year}"
     _text_centered(draw, 600, 660, stamp, load_font("Inter", 40), NAVY)
     return _png(canvas)
@@ -186,16 +188,19 @@ def render_podium_print(
     """1200x1200 podium print: big place, dog, race and finishing time."""
     canvas = Image.new("RGB", (1200, 1200), COBALT)
     draw = ImageDraw.Draw(canvas)
-    _text_centered(draw, 600, 90, "PODIUM", load_font("BricolageGrotesque", 72, BOLD), WHITE)
-    draw.ellipse((300, 220, 900, 820), fill=YELLOW)
+    # No label above the place: the big ordinal on the yellow disc says it.
+    draw.ellipse((300, 160, 900, 760), fill=YELLOW)
     place = _ordinal(rank)
     place_font = load_font("BricolageGrotesque", 260, BOLD)
-    _text_centered(draw, 600, 420, place, place_font, NAVY)
+    _text_centered(draw, 600, 360, place, place_font, NAVY)
     name, name_font = fit_caption(draw, dog_name, 1000, 110, "BricolageGrotesque", BOLD)
     _text_centered(draw, 600, 850, name, name_font, WHITE)
     race, race_font = fit_caption(
         draw, f"{race_title}, {board_label(board)}", 1040, 52, "Inter", REGULAR
     )
     _text_centered(draw, 600, 990, race, race_font, WHITE)
-    _text_centered(draw, 600, 1070, format_elapsed(elapsed_s), load_font("Inter", 64), YELLOW)
+    # White, not yellow: yellow on cobalt (4.0:1) is for large text only, and this shows small.
+    _text_centered(
+        draw, 600, 1070, format_elapsed(elapsed_s), load_font("Inter", 64, MEDIUM), WHITE
+    )
     return _png(canvas)

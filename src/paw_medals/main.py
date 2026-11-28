@@ -1,7 +1,10 @@
 """FastAPI application factory."""
 
+from collections.abc import Sequence
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -22,6 +25,7 @@ from paw_medals.routes import (
     selfies,
     sessions,
 )
+from paw_medals.settings import CorsSettings
 
 
 def validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
@@ -35,8 +39,16 @@ def validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
     return problem(422, "validation-error", "Invalid request", "; ".join(parts))
 
 
-def create_app() -> FastAPI:
+def create_app(cors_origins: Sequence[str] | None = None) -> FastAPI:
+    origins = list(CorsSettings().cors_origins if cors_origins is None else cors_origins)
     application = FastAPI(title="Paw Medals", version="0.1.0")
+    if origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
     application.add_exception_handler(ProblemError, problem_error_handler)
     application.add_exception_handler(RequestValidationError, validation_error_handler)
     application.add_exception_handler(StarletteHTTPException, http_error_handler)

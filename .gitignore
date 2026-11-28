@@ -9,6 +9,7 @@ CLAUDE.md
 PRODUCT.md
 DESIGN.md
 .impeccable/
+.superpowers/
 brag-output/
 
 # OS / editors
@@ -33,6 +34,11 @@ web/dist/
 web/test-results/
 web/playwright-report/
 *.tsbuildinfo
+
+# Expo app
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
 
 # Deploy
 .vercel/
