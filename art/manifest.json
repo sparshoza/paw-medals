@@ -3,11 +3,11 @@
     "mobile/assets/android-icon-background.png": "2684f85586278315beff4fb85c78867780e8e582ea3a8ed51ea2c917fd7729ed",
     "mobile/assets/android-icon-foreground.png": "1e92097b5632fdb29e7b47b4bf2c51f8df4fe2c5001f7b7384bf76d8a8c839d6",
     "mobile/assets/android-icon-monochrome.png": "0fde56e17d1a1144dbb8dd866e6912e35a8ec2a00b22ca1c41e13d4e38146593",
-    "mobile/assets/demo-selfies/walk-1.png": "4608e64ba261145ab224245f722c18b8db96b576a180c2259a3466838a1b9d3a",
-    "mobile/assets/demo-selfies/walk-2.png": "e0d9d4243e174545bf8b2f232a3bd1d9536f189b496b3f45b23cf852d07b6790",
-    "mobile/assets/demo-selfies/walk-3.png": "3ddca4705d81aa34f2e3e5f8f443d8040ed06a20884aa51f9dab97e7dd66d0b0",
-    "mobile/assets/demo-selfies/walk-4.png": "8fc52b542ec2440a84639ce43da91a881efc827eb6fd9778f19fee6ab06588ba",
-    "mobile/assets/demo-selfies/walk-5.png": "71322d09bc8ac8a3bd5ec49bc35456d716b82f854ed34f8d7c0a2587fba64878",
+    "mobile/assets/demo-selfies/walk-1.png": "aaffe87bdb61a6d54933ab8aa329f5b0003c7def4ba56ce42ea65c82712f4bd0",
+    "mobile/assets/demo-selfies/walk-2.png": "b5ee7258e4f040e5b762f76be05cde1f84b5d845bbc20a9add6da3a04731ec6e",
+    "mobile/assets/demo-selfies/walk-3.png": "e11a0a9ca7116cece11ebde0702137d459b078d7be5680dec169b248954191ca",
+    "mobile/assets/demo-selfies/walk-4.png": "3c14b4c75354c5c6f88b6ebeea5557a5a751dc4048687b47e77abbf45d802332",
+    "mobile/assets/demo-selfies/walk-5.png": "9f83accab3fcf40c4ad7867dd0e712a8de76e364f2e24f3ef253bd4bbc5927e2",
     "mobile/assets/favicon.png": "6c857e350ad539cca69b95d001a2fedd72e0ec7afdd295c13695c3b16d66cdd4",
     "mobile/assets/icon.png": "6f742cee330f4cc6db2c3e012243628c6480cf8ab3bec76227d79a3ff93666f0",
     "mobile/assets/splash-icon.png": "a50e1804c6dccd270417ce842859d9f70265b4e0dde9737a7ba4d55be52083d2",
@@ -16,11 +16,11 @@
     "src/paw_medals/rewards/assets/art/podium-1-on-navy.png": "64ba8b21d1018f6d2549e2b896260e8aab679bfab8e0b8b67b0ce7e4b360b197",
     "src/paw_medals/rewards/assets/art/podium-2-on-navy.png": "d893c39c4f1306439fd93cde621f3f0d3c23ad89d0ad0fb651ced6dc905fabe1",
     "src/paw_medals/rewards/assets/art/podium-3-on-navy.png": "6f21db356c4046d6565d12d3826315c65734529f6a15a05120931495e87b5562",
-    "src/paw_medals/seed/selfies/walk-1.png": "4608e64ba261145ab224245f722c18b8db96b576a180c2259a3466838a1b9d3a",
-    "src/paw_medals/seed/selfies/walk-2.png": "e0d9d4243e174545bf8b2f232a3bd1d9536f189b496b3f45b23cf852d07b6790",
-    "src/paw_medals/seed/selfies/walk-3.png": "3ddca4705d81aa34f2e3e5f8f443d8040ed06a20884aa51f9dab97e7dd66d0b0",
-    "src/paw_medals/seed/selfies/walk-4.png": "8fc52b542ec2440a84639ce43da91a881efc827eb6fd9778f19fee6ab06588ba",
-    "src/paw_medals/seed/selfies/walk-5.png": "71322d09bc8ac8a3bd5ec49bc35456d716b82f854ed34f8d7c0a2587fba64878"
+    "src/paw_medals/seed/selfies/walk-1.png": "aaffe87bdb61a6d54933ab8aa329f5b0003c7def4ba56ce42ea65c82712f4bd0",
+    "src/paw_medals/seed/selfies/walk-2.png": "b5ee7258e4f040e5b762f76be05cde1f84b5d845bbc20a9add6da3a04731ec6e",
+    "src/paw_medals/seed/selfies/walk-3.png": "e11a0a9ca7116cece11ebde0702137d459b078d7be5680dec169b248954191ca",
+    "src/paw_medals/seed/selfies/walk-4.png": "3c14b4c75354c5c6f88b6ebeea5557a5a751dc4048687b47e77abbf45d802332",
+    "src/paw_medals/seed/selfies/walk-5.png": "9f83accab3fcf40c4ad7867dd0e712a8de76e364f2e24f3ef253bd4bbc5927e2"
   },
   "sources": {
     "brand/adaptive-background.svg": "98b056a049dc255abc722975c35e524c956f39fb2863e41a44dd7a2e077f38e8",
@@ -55,10 +55,10 @@
     "rewards/podium-2.svg": "20946ec9509a8786551c1dad7ce51cc397aee3dc591ce7ca90f5f36e21e5bfd3",
     "rewards/podium-3-on-navy.svg": "fcac925352b858c7fc1c3a124bba1f1c134b08a21951c886a5552fbc183a5b00",
     "rewards/podium-3.svg": "0748c1c00f03b9249ce7c991479771752126f23ff390f07c0e1db476bcd98992",
-    "selfies/walk-1.svg": "8af197f382119942ffb7ce53cd914ebf7864afff62931881405e4696cd4b1d9f",
-    "selfies/walk-2.svg": "6fe19bb99ff9906d663f769da183444cae9ea15fb877c7c7765b76b718e9bd93",
-    "selfies/walk-3.svg": "604c9171c82132b68e09b11a1a319169a5e11045aa70ae94344744f7d84ac060",
-    "selfies/walk-4.svg": "2fca318b46639e7b02c27008fe5915013b5cde8a4a43b3c723d5f0bdfda93ad7",
-    "selfies/walk-5.svg": "38b30689b352cbe2b18b2b76591891b9b7f55996876afc87b1b3e962143bfa3e"
+    "selfies/walk-1.svg": "e9551a77dd26bc1137dd80a1ec2c8a52c217c244f509de3265eb95e809ab59c5",
+    "selfies/walk-2.svg": "f32398dc266f84b31d18d9d723ca15a46001763d74955a3d2cbd70485e1902a4",
+    "selfies/walk-3.svg": "3ad5251467768f005725a10c7e07be4bab952af9d741e35df03e8ee8dcb67942",
+    "selfies/walk-4.svg": "8afb7efd7fb1e9ba58355ff6f91436295aa082a3de63c3df94d276f4dfbc2448",
+    "selfies/walk-5.svg": "325c63da3685336d9811e6640e7cdd2d521d8b6c02b20b9213a699b0a06ec95f"
   }
 }
