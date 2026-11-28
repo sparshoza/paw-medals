@@ -257,8 +257,12 @@ describe("phone: more cases", () => {
     const api = fakeApi({ "POST /api/v1/demo/selfies": () => SELFIE });
     const { onAttached } = await mount(api);
     expect(await screen.findByRole("button", { name: "Allow the camera" })).toBeTruthy();
+    // The phone demo shows the same medium dog the server attaches.
+    const fan = screen.getAllByTestId("demo-photo", { includeHiddenElements: true });
+    expect(fileOf(fan[fan.length - 1]!)).toBe("walk-1.png");
     await fireEvent.press(screen.getByRole("button", { name: "Use a demo photo" }));
     await screen.findByText("Demo photo attached");
+    expect(fileOf(screen.getByTestId("attached-photo", { includeHiddenElements: true }))).toBe("walk-1.png");
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     expect(onAttached).toHaveBeenCalledWith(SELFIE.selfie_id);
     expect(api.calls).toHaveLength(1);
