@@ -182,12 +182,13 @@ def test_invalid_kind_is_422(client: TestClient, headers: Headers, run_id: str) 
     assert _upload(client, headers, run_id, kind="middle").status_code == 422
 
 
-def _enroll(client: TestClient, db: Session, headers: Headers) -> str:
+def _enroll(client: TestClient, db: Session, headers: Headers, **dog: Any) -> str:
     db.add(Challenge(slug="miles-test", title="Test", goal_m=1000))
     db.flush()
-    dog = client.post("/api/v1/dogs", json=dog_body(name="Rex"), headers=headers).json()
+    body = dog_body(**{"name": "Rex", **dog})
+    dog_out = client.post("/api/v1/dogs", json=body, headers=headers).json()
     response = client.post(
-        "/api/v1/challenges/miles-test/enroll", json={"dog_id": dog["id"]}, headers=headers
+        "/api/v1/challenges/miles-test/enroll", json={"dog_id": dog_out["id"]}, headers=headers
     )
     assert response.status_code == 201, response.text
     return str(response.json()["id"])
@@ -237,6 +238,32 @@ def test_demo_selfie_uses_canned_image(
     assert selfie.storage_key.startswith("seed/selfies/")
     canned = Path(__file__).resolve().parents[2] / "src/paw_medals/seed/selfies"
     assert blobs.get(selfie.storage_key) in {p.read_bytes() for p in canned.glob("*.png")}
+
+
+def test_demo_selfie_pictures_a_dog_of_the_runs_division(
+    client: TestClient, db: Session, headers: Headers, run_id: str, blobs: MemoryBlobStore
+) -> None:
+    # The run fixture's dog weighs 30 lb: medium.
+    for kind in ("start", "finish"):
+        response = _demo(client, headers, kind, {"run_id": run_id})
+        assert response.status_code == 201, response.text
+        selfie = db.get(Selfie, uuid.UUID(response.json()["selfie_id"]))
+        assert selfie is not None and selfie.storage_key == "seed/selfies/walk-1.png"
+    canned = Path(__file__).resolve().parents[2] / "src/paw_medals/seed/selfies/walk-1.png"
+    assert blobs.get("seed/selfies/walk-1.png") == canned.read_bytes()
+
+
+def test_demo_selfie_for_a_small_senior_enrollment_is_walk_5(
+    client: TestClient, db: Session, headers: Headers
+) -> None:
+    # Pretzel: 20 lb and over 8 years old. Seniors use their size division.
+    enrollment_id = _enroll(
+        client, db, headers, name="Pretzel", breed="Dachshund", weight_lb=20, birthdate="2015-05-02"
+    )
+    response = _demo(client, headers, "finish", {"enrollment_id": enrollment_id})
+    assert response.status_code == 201, response.text
+    selfie = db.get(Selfie, uuid.UUID(response.json()["selfie_id"]))
+    assert selfie is not None and selfie.storage_key == "seed/selfies/walk-5.png"
 
 
 def test_demo_selfies_for_both_kinds_attach_to_the_run(

@@ -7,6 +7,7 @@
     "mobile/assets/demo-selfies/walk-2.png": "c62dd2c142ede253eeee69a30e2672c8dbde33be01ba01576f1ac4496c6c76fb",
     "mobile/assets/demo-selfies/walk-3.png": "2c88c5abdfe439ce25a9de124bbb6ebd9c8d92fff743e43d91b4e5c1c3f8e89e",
     "mobile/assets/demo-selfies/walk-4.png": "2c08bf0dfa443106034ac65be8c1d42c41948db1cc8c38e169a6417e87ae9b89",
+    "mobile/assets/demo-selfies/walk-5.png": "ca6e784784242b3b243ac53cdace4f1ea141a1b73920a2457b19488fc3cc1326",
     "mobile/assets/favicon.png": "6c857e350ad539cca69b95d001a2fedd72e0ec7afdd295c13695c3b16d66cdd4",
     "mobile/assets/icon.png": "6f742cee330f4cc6db2c3e012243628c6480cf8ab3bec76227d79a3ff93666f0",
     "mobile/assets/splash-icon.png": "a50e1804c6dccd270417ce842859d9f70265b4e0dde9737a7ba4d55be52083d2",
@@ -18,7 +19,8 @@
     "src/paw_medals/seed/selfies/walk-1.png": "f3603ea082e11d029017c0f6ed4674c490f434f72030d52a63a8a53eb04426c0",
     "src/paw_medals/seed/selfies/walk-2.png": "c62dd2c142ede253eeee69a30e2672c8dbde33be01ba01576f1ac4496c6c76fb",
     "src/paw_medals/seed/selfies/walk-3.png": "2c88c5abdfe439ce25a9de124bbb6ebd9c8d92fff743e43d91b4e5c1c3f8e89e",
-    "src/paw_medals/seed/selfies/walk-4.png": "2c08bf0dfa443106034ac65be8c1d42c41948db1cc8c38e169a6417e87ae9b89"
+    "src/paw_medals/seed/selfies/walk-4.png": "2c08bf0dfa443106034ac65be8c1d42c41948db1cc8c38e169a6417e87ae9b89",
+    "src/paw_medals/seed/selfies/walk-5.png": "ca6e784784242b3b243ac53cdace4f1ea141a1b73920a2457b19488fc3cc1326"
   },
   "sources": {
     "brand/adaptive-background.svg": "98b056a049dc255abc722975c35e524c956f39fb2863e41a44dd7a2e077f38e8",
@@ -56,6 +58,7 @@
     "selfies/walk-1.svg": "fbbb1522cfe85624279d807aaf1076a7e65c841138fde32c2e55a44edc8193f6",
     "selfies/walk-2.svg": "dbd4e3ac91e38e0b791bb56bd384c18956e3c4f09545ae20aaadeee3356a5c45",
     "selfies/walk-3.svg": "e87361de3d9f86f92d3c366a6535005ca8661af2fa5eb8f7f883c80bd3e73d4d",
-    "selfies/walk-4.svg": "11d3733b6be29764360027f740b6bf66391c798d98519f46a5188b7acbf31c27"
+    "selfies/walk-4.svg": "11d3733b6be29764360027f740b6bf66391c798d98519f46a5188b7acbf31c27",
+    "selfies/walk-5.svg": "025c74e541fe85f6e6033a52a65e8ec09d1252442ea49113287eb7f6f68a3b98"
   }
 }

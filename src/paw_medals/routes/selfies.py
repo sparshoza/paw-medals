@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from starlette.middleware.base import RequestResponseEndpoint
 
 from paw_medals.db import get_db
-from paw_medals.models import Enrollment, Race, Run, Sandbox, Selfie
+from paw_medals.domain.divisions import size_division
+from paw_medals.models import Dog, Enrollment, Race, Run, Sandbox, Selfie
 from paw_medals.problems import ProblemError, problem
 from paw_medals.races.service import accept_until
 from paw_medals.routes.challenges import own_enrollment
@@ -34,6 +35,16 @@ IMAGE_TYPES: dict[str, tuple[bytes, str, str]] = {
 }
 MULTIPART_OVERHEAD = 16 * 1024
 CANNED_DIR = Path(__file__).resolve().parent.parent / "seed" / "selfies"
+# Each canned selfie pictures one dog, so the demo attaches the one of the dog's size division.
+# Seniors use their size division. mobile/src/features/demoSelfies.ts holds the same mapping
+# (tests/unit/test_demo_selfies.py keeps the two in step).
+DEMO_SELFIE_BY_DIVISION: dict[str, str] = {
+    "toy": "walk-3.png",
+    "small": "walk-5.png",
+    "medium": "walk-1.png",
+    "large": "walk-2.png",
+    "giant": "walk-4.png",
+}
 
 Kind = Literal["start", "finish"]
 
@@ -220,6 +231,14 @@ def upload_enrollment_selfie(
     return out
 
 
+def _enrolled_division(db: Session, enrollment: Enrollment) -> str:
+    """The enrolled dog's size division today (seniors keep their size division)."""
+    dog = db.get(Dog, enrollment.dog_id)
+    if dog is None:  # unreachable: the enrollment row cascades with its dog
+        raise _no_session()
+    return size_division(dog.weight_lb).value
+
+
 @router.post("/demo/selfies", status_code=201)
 def attach_demo_selfie(
     body: DemoSelfieIn,
@@ -233,20 +252,20 @@ def attach_demo_selfie(
     """Web demo path: attach a canned illustration, never a visitor photo."""
     run: Run | None = None
     enrollment: Enrollment | None = None
+    division = ""
     if body.run_id is not None:
         run = _open_run(db, sandbox, body.run_id, now)
+        division = run.division  # the size division the run was entered in
     elif body.enrollment_id is not None:
         if kind != "finish":
             raise ProblemError(
                 422, "validation-error", "Invalid request", "kind: enrollments take finish selfies"
             )
         enrollment = _open_enrollment(db, sandbox, body.enrollment_id)
+        division = _enrolled_division(db, enrollment)
     _enforce_selfie_cap(db, sandbox)
-    images = sorted(CANNED_DIR.glob("*.png"))
-    if not images:  # unreachable: the images ship with the package
-        raise ProblemError(503, "unavailable", "Unavailable", "No canned selfies are installed.")
+    image = CANNED_DIR / DEMO_SELFIE_BY_DIVISION[division]
     selfie_id = uuid.uuid4()
-    image = images[selfie_id.int % len(images)]
     key = f"seed/selfies/{image.name}"
     if not blobs.exists(key):
         blobs.put(key, image.read_bytes(), "image/png")

@@ -38,7 +38,7 @@ def test_track_copies_match_fixtures(name: str) -> None:
     assert copy == source
 
 
-@pytest.mark.parametrize("n", [1, 2, 3, 4])
+@pytest.mark.parametrize("n", [1, 2, 3, 4, 5])
 def test_demo_selfies_match_seed(n: int) -> None:
     seed = ROOT / f"src/paw_medals/seed/selfies/walk-{n}.png"
     assert (APP / f"assets/demo-selfies/walk-{n}.png").read_bytes() == seed.read_bytes()

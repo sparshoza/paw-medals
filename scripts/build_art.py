@@ -54,7 +54,7 @@ class Raster(NamedTuple):
     background: str | None
 
 
-_SELFIE_BACKGROUNDS = {1: "#3657E8", 2: "#FFA63D", 3: "#EEF1FF", 4: "#2C48C9"}
+_SELFIE_BACKGROUNDS = {1: "#3657E8", 2: "#FFA63D", 3: "#EEF1FF", 4: "#2C48C9", 5: "#FFD27A"}
 
 RASTERS: list[Raster] = [
     Raster(

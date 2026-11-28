@@ -142,9 +142,13 @@ def test_changed_raster_size_is_stale_and_rebuilt(
         assert im.mode == "RGB"
 
 
+def test_walk_5_has_a_marigold_ground() -> None:
+    assert build_art._SELFIE_BACKGROUNDS[5] == "#FFD27A"
+
+
 def test_selfie_rasters_pair() -> None:
     manifest = build_art._load_manifest()
-    for n in range(1, 5):
+    for n in range(1, 6):
         paths = [
             ROOT / "mobile" / "assets" / "demo-selfies" / f"walk-{n}.png",
             ROOT / "src" / "paw_medals" / "seed" / "selfies" / f"walk-{n}.png",
